@@ -1,0 +1,2096 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Helmet } from 'react-helmet-async';
+import { Link } from 'react-router-dom';
+import {
+  AlertTriangle,
+  Armchair,
+  Bell,
+  CheckCircle2,
+  Clock,
+  Database,
+  Download,
+  Edit3,
+  ExternalLink,
+  IndianRupee,
+  Lock,
+  LogOut,
+  Mail,
+  MessageCircle,
+  Plus,
+  QrCode,
+  RefreshCw,
+  Search,
+  Send,
+  Settings,
+  ShieldCheck,
+  Trash2,
+  Upload,
+  UserCheck,
+  UserPlus,
+  UserX,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  DEFAULT_LIBRARY_SETTINGS,
+  addDaysISO,
+  approveStudentRegistration,
+  buildEmailMailtoUrl,
+  buildWhatsAppUrl,
+  computeDashboardMetrics,
+  createWalkInStudent,
+  exportStudentsToCSV,
+  findPlan,
+  formatDateDisplay,
+  getSeatLabels,
+  getTodayISO,
+  markStudentAsLeft,
+  recordReminderSent,
+  rejoinLibraryStudent,
+  removeStudentRecord,
+  renewStudentSubscription,
+  resetDemoData,
+  resolveStudentQrImage,
+  sendSmartWhatsAppReminder,
+  subscribeLibraryStore,
+  updateLibrarySettings,
+  updateStudentDetails,
+} from '../services/libraryStore';
+import '../styles/library-lms.css';
+
+const SESSION_AUTH_KEY = 'vidya_lms_admin_authed_v1';
+
+const STATUS_META = {
+  active: { label: 'Active', cls: 'lms-badge-active' },
+  expiring_soon: { label: 'Expiring Soon', cls: 'lms-badge-expiring_soon' },
+  overdue: { label: 'Fee Due', cls: 'lms-badge-overdue' },
+  pending: { label: 'Pending', cls: 'lms-badge-pending' },
+  left: { label: 'Left', cls: 'lms-badge-left' },
+};
+
+const FILTER_PILLS = [
+  { id: 'all', label: 'All' },
+  { id: 'active', label: 'Active' },
+  { id: 'expiring_soon', label: 'Expiring Soon' },
+  { id: 'overdue', label: 'Fee Due' },
+  { id: 'pending', label: 'Pending' },
+  { id: 'left', label: 'Left' },
+];
+
+function resizeImageToDataUrl(file, maxDim = 500) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read selected image file.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image format. Please choose PNG or JPG.'));
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/png', 0.92));
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export default function LibraryAdmin() {
+  const [storeState, setStoreState] = useState({
+    students: [],
+    settings: DEFAULT_LIBRARY_SETTINGS,
+    metrics: computeDashboardMetrics([], DEFAULT_LIBRARY_SETTINGS),
+    mode: 'local',
+    loading: false,
+    error: '',
+    cloudSetupNeeded: false,
+  });
+
+  const [localAuthed, setLocalAuthed] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.sessionStorage.getItem(SESSION_AUTH_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  // Login inputs
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [loginBusy, setLoginBusy] = useState(false);
+
+  // Dashboard navigation & filters
+  const [activeTab, setActiveTab] = useState('students');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedSeat, setSelectedSeat] = useState(null);
+  const [toastMsg, setToastMsg] = useState('');
+  const [sendingBulk, setSendingBulk] = useState(false);
+  const [qrModalStudent, setQrModalStudent] = useState(null);
+
+  // Modal state: { type: 'walkin' | 'approve' | 'renew' | 'edit' | 'rejoin', student?: object, presetSeat?: string }
+  const [modal, setModal] = useState(null);
+
+  useEffect(() => {
+    const unsubStore = subscribeLibraryStore((snap) => setStoreState(snap));
+    return () => {
+      unsubStore();
+    };
+  }, []);
+
+  const isAuthenticated = localAuthed;
+  const { students, settings, metrics, mode } = storeState;
+
+  const showToast = (msg) => {
+    setToastMsg(msg);
+    setTimeout(() => {
+      setToastMsg((curr) => (curr === msg ? '' : curr));
+    }, 3500);
+  };
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setLoginError('');
+    setLoginBusy(true);
+    try {
+      const expected = settings.adminPassword || DEFAULT_LIBRARY_SETTINGS.adminPassword;
+      if (loginPassword !== expected) {
+        throw new Error('Incorrect admin password. Please try again.');
+      }
+      if (typeof window !== 'undefined') {
+        window.sessionStorage.setItem(SESSION_AUTH_KEY, '1');
+      }
+      setLocalAuthed(true);
+      setLoginPassword('');
+    } catch (err) {
+      setLoginError(err?.message || 'Login failed.');
+    } finally {
+      setLoginBusy(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.removeItem(SESSION_AUTH_KEY);
+    }
+    setLocalAuthed(false);
+  };
+
+  const filteredStudents = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return students.filter((s) => {
+      if (statusFilter === 'active') {
+        if (!['active', 'expiring_soon', 'overdue'].includes(s.computedStatus)) return false;
+      } else if (statusFilter !== 'all' && s.computedStatus !== statusFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        String(s.name || '').toLowerCase().includes(q) ||
+        String(s.phone || '').toLowerCase().includes(q) ||
+        String(s.seatNumber || '').toLowerCase().includes(q) ||
+        String(s.regId || '').toLowerCase().includes(q)
+      );
+    });
+  }, [students, statusFilter, searchQuery]);
+
+  const reminderQueue = useMemo(() => {
+    return students
+      .filter((s) => s.computedStatus === 'expiring_soon' || s.computedStatus === 'overdue')
+      .sort((a, b) => a.daysRemaining - b.daysRemaining);
+  }, [students]);
+
+  const seatLabels = useMemo(() => getSeatLabels(settings.totalSeats), [settings.totalSeats]);
+
+  const handleWhatsAppRemind = async (student) => {
+    try {
+      const res = await sendSmartWhatsAppReminder(student, settings);
+      if (res.mode === 'api' || res.mode === 'webhook') {
+        showToast(
+          `WhatsApp reminder sent automatically via ${settings.whatsappAccountName || 'Vidya Library'} API to ${student.name}!`
+        );
+      } else {
+        showToast(`Opened Vidya Library WhatsApp chat for ${student.name}`);
+      }
+    } catch (err) {
+      if (typeof window !== 'undefined') {
+        window.open(buildWhatsAppUrl(student, settings), '_blank', 'noopener,noreferrer');
+      }
+      await recordReminderSent(student.id, 'whatsapp');
+      showToast(`API failed (${err?.message || 'error'}). Opened WhatsApp chat fallback for ${student.name}.`);
+    }
+  };
+
+  const handleSendAllReminders = async () => {
+    const targets = reminderQueue.filter((s) => !s.remindedToday && s.phone);
+    if (targets.length === 0) {
+      showToast('All students in the queue have already been reminded today.');
+      return;
+    }
+    setSendingBulk(true);
+    let sent = 0;
+    let failed = 0;
+    for (const st of targets) {
+      try {
+        await sendSmartWhatsAppReminder(st, settings);
+        sent += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    setSendingBulk(false);
+    showToast(
+      `Bulk WhatsApp dispatch finished: ${sent} sent${failed ? `, ${failed} failed` : ''}.`
+    );
+  };
+
+  const handleEmailRemind = async (student) => {
+    const url = buildEmailMailtoUrl(student, settings);
+    if (typeof window !== 'undefined') {
+      window.location.href = url;
+    }
+    await recordReminderSent(student.id, 'email');
+    showToast(`Email reminder opened for ${student.name}`);
+  };
+
+  const handleMarkLeft = async (student) => {
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm(`Mark ${student.name} as Left Library and vacate seat ${student.seatNumber || 'none'}?`)
+    ) {
+      return;
+    }
+    await markStudentAsLeft(student.id);
+    setSelectedSeat(null);
+    showToast(`${student.name} moved to Left history; seat vacated.`);
+  };
+
+  const handleDeleteStudent = async (student) => {
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm(`Permanently delete record for ${student.name} (${student.regId})?`)
+    ) {
+      return;
+    }
+    await removeStudentRecord(student.id);
+    showToast(`Deleted record for ${student.name}`);
+  };
+
+  const jumpToStatus = (filterId) => {
+    setStatusFilter(filterId);
+    setActiveTab('students');
+  };
+
+  return (
+    <div className="lms-admin-shell">
+      <Helmet bodyAttributes={{ class: 'theme-library' }}>
+        <title>Library Management Dashboard | Vidya Library</title>
+        <meta name="robots" content="noindex, nofollow" />
+      </Helmet>
+
+      <div className="lms-admin-container">
+        {!isAuthenticated ? (
+          <div className="lms-card lms-login-box">
+            <div style={{ textAlign: 'center', marginBottom: 20 }}>
+              <div
+                style={{
+                  width: 52,
+                  height: 52,
+                  borderRadius: 14,
+                  background: 'var(--library-bg)',
+                  color: 'var(--library-color)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  marginBottom: 12,
+                }}
+              >
+                <Lock size={26} />
+              </div>
+              <h1
+                style={{
+                  fontFamily: "'Playfair Display', serif",
+                  fontSize: 24,
+                  color: 'var(--text-dark)',
+                }}
+              >
+                Vidya Library Admin
+              </h1>
+              <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
+                Enter dashboard password to manage students, seats &amp; fees
+              </p>
+            </div>
+
+            {loginError && <div className="lms-error">{loginError}</div>}
+
+            <form onSubmit={handleLogin}>
+              <div className="lms-field" style={{ marginBottom: 16 }}>
+                <label>Password</label>
+                <input
+                  type="password"
+                  placeholder="Enter admin password"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  required
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="lms-btn lms-btn-primary"
+                style={{ width: '100%' }}
+                disabled={loginBusy}
+              >
+                <ShieldCheck size={16} />
+                {loginBusy ? 'Signing in...' : 'Open Dashboard'}
+              </button>
+            </form>
+
+            <div
+              style={{
+                marginTop: 16,
+                padding: '10px 12px',
+                borderRadius: 8,
+                background: 'var(--off-white)',
+                border: '1px solid var(--border)',
+                fontSize: 12,
+                color: 'var(--text-muted)',
+              }}
+            >
+              Default admin password: <strong>Vidya@2026</strong> (you can change it anytime in Settings).
+            </div>
+
+            <div style={{ textAlign: 'center', marginTop: 16 }}>
+              <Link to="/library" style={{ fontSize: 12, color: 'var(--library-color)', fontWeight: 600 }}>
+                ← Back to Vidya Library Page
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* ── Top Bar ── */}
+            <div className="lms-admin-topbar">
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <h1
+                    style={{
+                      fontFamily: "'Playfair Display', serif",
+                      fontSize: 'clamp(1.5rem, 3vw, 2rem)',
+                      color: 'var(--text-dark)',
+                    }}
+                  >
+                    Library Management Dashboard
+                  </h1>
+                  <span className={`lms-mode-badge ${mode}`}>
+                    <Database size={12} />
+                    {mode === 'firebase' ? 'Firebase Cloud Live' : 'Local Mode (Browser Storage)'}
+                  </span>
+                </div>
+                <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
+                  Track active readers, fee dues, left students, seat occupancy &amp; automated reminders.
+                </p>
+              </div>
+
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="lms-btn lms-btn-primary"
+                  onClick={() => setModal({ type: 'walkin' })}
+                >
+                  <Plus size={16} /> Add Walk-in Student
+                </button>
+                <Link to="/library-register" className="lms-btn lms-btn-outline">
+                  <ExternalLink size={15} /> Registration Form
+                </Link>
+                <button
+                  type="button"
+                  className="lms-btn lms-btn-outline"
+                  onClick={() => exportStudentsToCSV(students)}
+                >
+                  <Download size={15} /> Export CSV
+                </button>
+                <button
+                  type="button"
+                  className="lms-btn lms-btn-outline"
+                  onClick={handleLogout}
+                >
+                  <LogOut size={15} /> Logout
+                </button>
+              </div>
+            </div>
+
+            {toastMsg && (
+              <div
+                style={{
+                  background: '#166534',
+                  color: 'white',
+                  padding: '10px 14px',
+                  borderRadius: 10,
+                  marginBottom: 16,
+                  fontSize: 13,
+                  fontWeight: 600,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <span>{toastMsg}</span>
+                <button
+                  type="button"
+                  onClick={() => setToastMsg('')}
+                  style={{ background: 'none', border: 'none', color: 'white', cursor: 'pointer' }}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+
+            {storeState.cloudSetupNeeded && (
+              <div
+                style={{
+                  background: '#fffbeb',
+                  border: '1px solid #fcd34d',
+                  color: '#92400e',
+                  padding: '12px 16px',
+                  borderRadius: 10,
+                  marginBottom: 16,
+                  fontSize: 13,
+                  lineHeight: 1.5,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <span>
+                  <strong>Firebase project &ldquo;vidya-library01&rdquo; is linked!</strong> To enable multi-device Cloud Sync, open Firebase Console → Firestore Database → click <strong>&ldquo;Create database&rdquo; (Start in test mode)</strong>. Until then, Local Mode is active.
+                </span>
+                <a
+                  href="https://console.firebase.google.com/project/vidya-library01/firestore"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="lms-btn lms-btn-amber lms-btn-sm"
+                >
+                  <ExternalLink size={13} /> Open Firestore Setup
+                </a>
+              </div>
+            )}
+
+            {storeState.error && <div className="lms-error">{storeState.error}</div>}
+
+            {/* ── 6 KPI Cards ── */}
+            <div className="lms-kpi-grid">
+              <button
+                type="button"
+                className={`lms-kpi-card ${statusFilter === 'active' && activeTab === 'students' ? 'selected' : ''}`}
+                onClick={() => jumpToStatus('active')}
+              >
+                <UserCheck size={20} color="#16a34a" />
+                <div className="lms-kpi-num">{metrics.activeCount}</div>
+                <div className="lms-kpi-label">Active Studying</div>
+                <div className="lms-kpi-sub">
+                  {metrics.occupiedCount} / {settings.totalSeats} Seats Occupied
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className={`lms-kpi-card ${statusFilter === 'expiring_soon' && activeTab === 'students' ? 'selected' : ''}`}
+                onClick={() => jumpToStatus('expiring_soon')}
+              >
+                <Clock size={20} color="#d97706" />
+                <div className="lms-kpi-num">{metrics.expiringSoon}</div>
+                <div className="lms-kpi-label">Expiring ≤ {settings.reminderDaysBefore} Days</div>
+                <div className="lms-kpi-sub">Send renewal reminder</div>
+              </button>
+
+              <button
+                type="button"
+                className={`lms-kpi-card ${statusFilter === 'overdue' && activeTab === 'students' ? 'selected' : ''}`}
+                onClick={() => jumpToStatus('overdue')}
+              >
+                <AlertTriangle size={20} color="#dc2626" />
+                <div className="lms-kpi-num">{metrics.feeDue}</div>
+                <div className="lms-kpi-label">Fee Due / Overdue</div>
+                <div className="lms-kpi-sub">Est. ₹{metrics.estimatedDueAmount.toLocaleString('en-IN')}</div>
+              </button>
+
+              <button
+                type="button"
+                className={`lms-kpi-card ${statusFilter === 'left' && activeTab === 'students' ? 'selected' : ''}`}
+                onClick={() => jumpToStatus('left')}
+              >
+                <UserX size={20} color="#64748b" />
+                <div className="lms-kpi-num">{metrics.left}</div>
+                <div className="lms-kpi-label">Left Library</div>
+                <div className="lms-kpi-sub">History preserved</div>
+              </button>
+
+              <button
+                type="button"
+                className={`lms-kpi-card ${statusFilter === 'pending' && activeTab === 'students' ? 'selected' : ''}`}
+                onClick={() => jumpToStatus('pending')}
+              >
+                <UserPlus size={20} color="#2563eb" />
+                <div className="lms-kpi-num">{metrics.pending}</div>
+                <div className="lms-kpi-label">Pending Approvals</div>
+                <div className="lms-kpi-sub">New online forms</div>
+              </button>
+
+              <button
+                type="button"
+                className="lms-kpi-card"
+                onClick={() => jumpToStatus('all')}
+              >
+                <IndianRupee size={20} color="#16a34a" />
+                <div className="lms-kpi-num">₹{metrics.monthlyCollection.toLocaleString('en-IN')}</div>
+                <div className="lms-kpi-label">Monthly Collection</div>
+                <div className="lms-kpi-sub">Current month total</div>
+              </button>
+            </div>
+
+            {/* ── Navigation Tabs ── */}
+            <div className="lms-tabs">
+              <button
+                type="button"
+                className={`lms-tab ${activeTab === 'students' ? 'active' : ''}`}
+                onClick={() => setActiveTab('students')}
+              >
+                <Users size={16} /> Students ({students.length})
+              </button>
+              <button
+                type="button"
+                className={`lms-tab ${activeTab === 'seats' ? 'active' : ''}`}
+                onClick={() => setActiveTab('seats')}
+              >
+                <Armchair size={16} /> Seat Map ({metrics.availableSeatsCount} Free)
+              </button>
+              <button
+                type="button"
+                className={`lms-tab ${activeTab === 'reminders' ? 'active' : ''}`}
+                onClick={() => setActiveTab('reminders')}
+              >
+                <Bell size={16} /> Auto-Reminders ({reminderQueue.length})
+              </button>
+              <button
+                type="button"
+                className={`lms-tab ${activeTab === 'settings' ? 'active' : ''}`}
+                onClick={() => setActiveTab('settings')}
+              >
+                <Settings size={16} /> QR Code &amp; Settings
+              </button>
+            </div>
+
+            {/* ── TAB 1: STUDENTS TABLE ── */}
+            {activeTab === 'students' && (
+              <div>
+                <div className="lms-toolbar">
+                  <div className="lms-search-box">
+                    <Search size={15} className="lms-search-icon" />
+                    <input
+                      type="text"
+                      placeholder="Search by name, mobile, seat or Reg ID..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="lms-filter-pills">
+                    {FILTER_PILLS.map((pill) => (
+                      <button
+                        key={pill.id}
+                        type="button"
+                        className={`lms-filter-pill ${statusFilter === pill.id ? 'active' : ''}`}
+                        onClick={() => setStatusFilter(pill.id)}
+                      >
+                        {pill.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="lms-table-wrap">
+                  <table className="lms-table">
+                    <thead>
+                      <tr>
+                        <th>Student</th>
+                        <th>Seat &amp; Shift</th>
+                        <th>Plan &amp; Fee</th>
+                        <th>Start → Expiry</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredStudents.length === 0 ? (
+                        <tr>
+                          <td colSpan="6" style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>
+                            No matching student records found.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredStudents.map((st) => {
+                          const meta = STATUS_META[st.computedStatus] || STATUS_META.active;
+                          return (
+                            <tr key={st.id}>
+                              <td>
+                                <div style={{ fontWeight: 700, color: 'var(--text-dark)' }}>{st.name}</div>
+                                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                                  {st.phone} · {st.regId}
+                                </div>
+                                {st.utr && (
+                                  <div style={{ fontSize: 11, color: '#1d4ed8' }}>
+                                    UTR: {st.utr}
+                                  </div>
+                                )}
+                                {st.pendingRenewalUtr && (
+                                  <div style={{ fontSize: 11, color: '#b45309', fontWeight: 700 }}>
+                                    Renewal UTR: {st.pendingRenewalUtr}
+                                  </div>
+                                )}
+                              </td>
+                              <td>
+                                <div style={{ fontWeight: 700 }}>
+                                  {st.seatNumber || (st.previousSeat ? `Prev: ${st.previousSeat}` : 'Unassigned')}
+                                </div>
+                                <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{st.shift}</div>
+                              </td>
+                              <td>
+                                <div style={{ fontWeight: 600 }}>{st.planName}</div>
+                                <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                                  Fee ₹{st.planPrice} · Paid ₹{st.totalPaid}
+                                </div>
+                                {st.couponDiscount > 0 && (
+                                  <div style={{ fontSize: 11, color: '#166534', fontWeight: 600 }}>
+                                    Coupon {st.couponCode}: -₹{st.couponDiscount}
+                                  </div>
+                                )}
+                              </td>
+                              <td>
+                                <div>
+                                  {st.formattedStartDate} → <strong>{st.formattedExpiryDate}</strong>
+                                </div>
+                                <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{st.daysNote}</div>
+                              </td>
+                              <td>
+                                <span className={`lms-badge ${meta.cls}`}>{meta.label}</span>
+                                {st.remindedToday && (
+                                  <div style={{ fontSize: 10, color: '#166534', marginTop: 4, fontWeight: 600 }}>
+                                    Reminded Today ✓
+                                  </div>
+                                )}
+                              </td>
+                              <td>
+                                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                  {st.computedStatus === 'pending' && (
+                                    <button
+                                      type="button"
+                                      className="lms-btn lms-btn-green lms-btn-sm"
+                                      onClick={() => setModal({ type: 'approve', student: st })}
+                                    >
+                                      <CheckCircle2 size={13} /> Approve
+                                    </button>
+                                  )}
+
+                                  {['active', 'expiring_soon', 'overdue'].includes(st.computedStatus) && (
+                                    <button
+                                      type="button"
+                                      className="lms-btn lms-btn-primary lms-btn-sm"
+                                      onClick={() => setModal({ type: 'renew', student: st })}
+                                    >
+                                      <RefreshCw size={13} /> Renew
+                                    </button>
+                                  )}
+
+                                  {['active', 'expiring_soon', 'overdue'].includes(st.computedStatus) && (
+                                    <button
+                                      type="button"
+                                      className={`lms-btn lms-btn-sm ${
+                                        ['expiring_soon', 'overdue'].includes(st.computedStatus)
+                                          ? 'lms-btn-amber'
+                                          : 'lms-btn-outline'
+                                      }`}
+                                      onClick={() => handleWhatsAppRemind(st)}
+                                      title="Send WhatsApp fee reminder"
+                                    >
+                                      <Send size={13} /> Send Reminder
+                                    </button>
+                                  )}
+
+                                  {['active', 'expiring_soon', 'overdue', 'pending'].includes(st.computedStatus) && (
+                                    <button
+                                      type="button"
+                                      className="lms-btn lms-btn-outline lms-btn-sm"
+                                      onClick={() => setQrModalStudent(st)}
+                                      title="View exact-amount payment QR or set custom fee"
+                                    >
+                                      <QrCode size={13} /> QR
+                                    </button>
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    className="lms-btn lms-btn-outline lms-btn-sm"
+                                    onClick={() => setModal({ type: 'edit', student: st })}
+                                    title="Edit student"
+                                  >
+                                    <Edit3 size={13} />
+                                  </button>
+
+                                  {st.computedStatus === 'left' ? (
+                                    <button
+                                      type="button"
+                                      className="lms-btn lms-btn-green lms-btn-sm"
+                                      onClick={() => setModal({ type: 'rejoin', student: st })}
+                                    >
+                                      Rejoin
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="lms-btn lms-btn-outline lms-btn-sm"
+                                      onClick={() => handleMarkLeft(st)}
+                                      title="Mark as Left & vacate seat"
+                                    >
+                                      Left
+                                    </button>
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    className="lms-btn lms-btn-outline lms-btn-sm"
+                                    onClick={() => handleDeleteStudent(st)}
+                                    title="Delete record"
+                                    style={{ color: '#b91c1c' }}
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* ── TAB 2: 50-SEAT LIVE MAP ── */}
+            {activeTab === 'seats' && (
+              <div className="lms-card">
+                <div className="lms-card-header">
+                  <div>
+                    <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 20 }}>
+                      Live Seat Map ({metrics.occupiedCount} Occupied · {metrics.availableSeatsCount} Free)
+                    </h2>
+                    <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                      Click any occupied seat for quick actions, or click a free seat to assign a walk-in student.
+                    </p>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 11, fontWeight: 700 }}>
+                    <span className="lms-badge lms-badge-active">Active</span>
+                    <span className="lms-badge lms-badge-expiring_soon">Expiring Soon</span>
+                    <span className="lms-badge lms-badge-overdue">Fee Due</span>
+                    <span className="lms-badge lms-badge-pending">Pending</span>
+                    <span className="lms-badge lms-badge-left">Free</span>
+                  </div>
+                </div>
+
+                {selectedSeat && metrics.occupiedSeats[selectedSeat] && (
+                  <div
+                    style={{
+                      background: 'var(--off-white)',
+                      border: '1px solid var(--border)',
+                      borderRadius: 12,
+                      padding: 16,
+                      marginBottom: 18,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    {(() => {
+                      const occ = metrics.occupiedSeats[selectedSeat];
+                      return (
+                        <>
+                          <div>
+                            <strong style={{ fontSize: 15 }}>
+                              Seat {selectedSeat}: {occ.name}
+                            </strong>
+                            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>
+                              {occ.phone} · {occ.planName} · Valid till {occ.formattedExpiryDate} ({occ.daysNote})
+                            </div>
+                          </div>
+                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="lms-btn lms-btn-amber lms-btn-sm"
+                              onClick={() => handleWhatsAppRemind(occ)}
+                            >
+                              <MessageCircle size={13} /> WhatsApp Remind
+                            </button>
+                            <button
+                              type="button"
+                              className="lms-btn lms-btn-primary lms-btn-sm"
+                              onClick={() => setModal({ type: 'renew', student: occ })}
+                            >
+                              <RefreshCw size={13} /> Renew
+                            </button>
+                            <button
+                              type="button"
+                              className="lms-btn lms-btn-outline lms-btn-sm"
+                              onClick={() => handleMarkLeft(occ)}
+                            >
+                              Vacate Seat
+                            </button>
+                            <button
+                              type="button"
+                              className="lms-btn lms-btn-outline lms-btn-sm"
+                              onClick={() => setSelectedSeat(null)}
+                            >
+                              Close
+                            </button>
+                          </div>
+                        </>
+                      );
+                    })()}
+                  </div>
+                )}
+
+                <div className="lms-seat-map-grid">
+                  {seatLabels.map((seat) => {
+                    const occupant = metrics.occupiedSeats[seat];
+                    const tileStatus = occupant ? occupant.computedStatus : 'free';
+                    return (
+                      <button
+                        key={seat}
+                        type="button"
+                        className={`lms-seat-tile status-${tileStatus}`}
+                        onClick={() => {
+                          if (occupant) {
+                            setSelectedSeat(seat);
+                          } else {
+                            setModal({ type: 'walkin', presetSeat: seat });
+                          }
+                        }}
+                      >
+                        <div style={{ fontWeight: 800, fontSize: 13 }}>{seat}</div>
+                        <div
+                          style={{
+                            fontSize: 10,
+                            marginTop: 4,
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                        >
+                          {occupant ? occupant.name.split(' ')[0] : 'Available'}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* ── TAB 3: AUTO-REMINDERS ── */}
+            {activeTab === 'reminders' && (
+              <div className="lms-settings-grid">
+                <div className="lms-card">
+                  <div className="lms-card-header">
+                    <div>
+                      <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 20 }}>
+                        Expiring &amp; Overdue Queue ({reminderQueue.length})
+                      </h2>
+                      <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                        Students expiring within {settings.reminderDaysBefore} days or past due date.
+                      </p>
+                    </div>
+                    {settings.whatsappAutoMode !== 'manual_link' &&
+                      reminderQueue.some((s) => !s.remindedToday) && (
+                        <button
+                          type="button"
+                          className="lms-btn lms-btn-green lms-btn-sm"
+                          disabled={sendingBulk}
+                          onClick={handleSendAllReminders}
+                        >
+                          <Send size={13} />{' '}
+                          {sendingBulk
+                            ? 'Sending...'
+                            : `Send All via WhatsApp API (${
+                                reminderQueue.filter((s) => !s.remindedToday).length
+                              })`}
+                        </button>
+                      )}
+                  </div>
+
+                  {reminderQueue.length === 0 ? (
+                    <p style={{ fontSize: 13, color: 'var(--text-muted)', padding: '16px 0' }}>
+                      Great! No memberships are expiring in the next {settings.reminderDaysBefore} days.
+                    </p>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      {reminderQueue.map((st) => (
+                        <div
+                          key={st.id}
+                          style={{
+                            border: '1px solid var(--border)',
+                            borderRadius: 12,
+                            padding: 14,
+                            background: 'var(--off-white)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 10,
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <strong>{st.name}</strong>
+                              <span
+                                className={`lms-badge ${
+                                  st.computedStatus === 'overdue'
+                                    ? 'lms-badge-overdue'
+                                    : 'lms-badge-expiring_soon'
+                                }`}
+                              >
+                                {st.daysNote}
+                              </span>
+                            </div>
+                            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                              Seat {st.seatNumber || 'Counter'} · {st.planName} (₹{st.planPrice}) · Expires {st.formattedExpiryDate}
+                            </div>
+                            {st.remindedToday && (
+                              <div style={{ fontSize: 11, color: '#166534', fontWeight: 700, marginTop: 3 }}>
+                                Reminded Today ✓ ({st.lastReminderChannel || 'whatsapp'})
+                              </div>
+                            )}
+                          </div>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="lms-btn lms-btn-green lms-btn-sm"
+                              onClick={() => handleWhatsAppRemind(st)}
+                            >
+                              <Send size={13} /> Send Reminder
+                            </button>
+                            <button
+                              type="button"
+                              className="lms-btn lms-btn-outline lms-btn-sm"
+                              onClick={() => setQrModalStudent(st)}
+                            >
+                              <QrCode size={13} /> QR
+                            </button>
+                            <a
+                              href={buildWhatsAppUrl(st, settings)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="lms-btn lms-btn-outline lms-btn-sm"
+                              onClick={() => recordReminderSent(st.id, 'whatsapp')}
+                              title="Open WhatsApp chat manually"
+                            >
+                              <MessageCircle size={13} /> Chat
+                            </a>
+                            {st.email && (
+                              <button
+                                type="button"
+                                className="lms-btn lms-btn-outline lms-btn-sm"
+                                onClick={() => handleEmailRemind(st)}
+                              >
+                                <Mail size={13} /> Email
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="lms-btn lms-btn-primary lms-btn-sm"
+                              onClick={() => setModal({ type: 'renew', student: st })}
+                            >
+                              Renew
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <ReminderSettingsCard settings={settings} onSaved={showToast} />
+              </div>
+            )}
+
+            {/* ── TAB 4: QR CODE & SETTINGS ── */}
+            {activeTab === 'settings' && (
+              <SettingsTabPanel
+                settings={settings}
+                onSaved={showToast}
+                onExport={() => exportStudentsToCSV(students)}
+              />
+            )}
+          </>
+        )}
+      </div>
+
+      {/* ── Modals ── */}
+      {modal && (
+        <StudentActionModal
+          modal={modal}
+          settings={settings}
+          occupiedSeats={metrics.occupiedSeats}
+          seatLabels={seatLabels}
+          onClose={() => setModal(null)}
+          onDone={(msg) => {
+            setModal(null);
+            showToast(msg);
+          }}
+        />
+      )}
+
+      {qrModalStudent && (
+        <StudentQrModal
+          key={qrModalStudent.id}
+          student={qrModalStudent}
+          settings={settings}
+          onClose={() => setQrModalStudent(null)}
+          onSendReminder={(st) => {
+            setQrModalStudent(null);
+            handleWhatsAppRemind(st);
+          }}
+          onSaved={(msg) => {
+            showToast(msg);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+// ── Sub-Panels (Reminder Settings, Main Settings, Action Modal) ───────────────
+
+function ReminderSettingsCard({ settings, onSaved }) {
+  const [days, setDays] = useState(String(settings.reminderDaysBefore));
+  const [template, setTemplate] = useState(settings.reminderTemplate);
+  const [whatsappAccountName, setWhatsappAccountName] = useState(
+    settings.whatsappAccountName || 'Vidya Library'
+  );
+  const [whatsappNumber, setWhatsappNumber] = useState(settings.whatsappNumber || '919999893075');
+  const [whatsappAutoMode, setWhatsappAutoMode] = useState(
+    settings.whatsappAutoMode || 'manual_link'
+  );
+  const [whatsappPhoneNumberId, setWhatsappPhoneNumberId] = useState(
+    settings.whatsappPhoneNumberId || ''
+  );
+  const [whatsappAccessToken, setWhatsappAccessToken] = useState(
+    settings.whatsappAccessToken || ''
+  );
+  const [whatsappTemplateName, setWhatsappTemplateName] = useState(
+    settings.whatsappTemplateName || ''
+  );
+  const [whatsappWebhookUrl, setWhatsappWebhookUrl] = useState(
+    settings.whatsappWebhookUrl || ''
+  );
+  const [renewalBaseUrl, setRenewalBaseUrl] = useState(
+    settings.renewalBaseUrl || 'https://vidyagroups.com/library-register'
+  );
+  const [testPhone, setTestPhone] = useState('');
+  const [testing, setTesting] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const buildDraftSettings = () => ({
+    ...settings,
+    reminderDaysBefore: Math.max(1, Number(days) || 3),
+    reminderTemplate: template,
+    whatsappAccountName: whatsappAccountName.trim() || 'Vidya Library',
+    whatsappNumber: whatsappNumber.replace(/\D/g, ''),
+    whatsappAutoMode,
+    whatsappPhoneNumberId: whatsappPhoneNumberId.trim(),
+    whatsappAccessToken: whatsappAccessToken.trim(),
+    whatsappTemplateName: whatsappTemplateName.trim(),
+    whatsappWebhookUrl: whatsappWebhookUrl.trim(),
+    renewalBaseUrl: renewalBaseUrl.trim(),
+  });
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await updateLibrarySettings(buildDraftSettings());
+      onSaved('Vidya Library WhatsApp & reminder settings saved!');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleTestSend = async () => {
+    const digits = testPhone.replace(/\D/g, '');
+    if (digits.length < 10) {
+      onSaved('Please enter a valid 10-digit test mobile number first.');
+      return;
+    }
+    setTesting(true);
+    try {
+      const draft = buildDraftSettings();
+      const res = await sendSmartWhatsAppReminder(
+        {
+          id: 'test',
+          regId: 'VL-TEST-001',
+          name: 'Test Student',
+          phone: digits,
+          planName: 'Monthly (1 Month)',
+          planPrice: 1199,
+          seatNumber: 'S-01',
+          expiryDate: addDaysISO(getTodayISO(), 2),
+          daysNote: '2 days left',
+        },
+        draft
+      );
+      onSaved(
+        res.mode === 'link'
+          ? `Opened test WhatsApp reminder chat for ${digits}.`
+          : `Test WhatsApp reminder sent automatically to ${digits}!`
+      );
+    } catch (err) {
+      onSaved(`Test failed: ${err?.message || 'Check your WhatsApp API credentials.'}`);
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  return (
+    <div className="lms-card">
+      <div className="lms-card-header">
+        <div>
+          <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 20 }}>
+            Vidya Library WhatsApp Account &amp; Auto-Sender
+          </h2>
+          <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+            Connect your Vidya Library WhatsApp Business / Cloud API account for 1-click &amp; automatic reminders.
+          </p>
+        </div>
+      </div>
+
+      <form onSubmit={handleSave}>
+        <div className="lms-form-grid" style={{ marginBottom: 14 }}>
+          <div className="lms-field">
+            <label>WhatsApp Account Name</label>
+            <input
+              type="text"
+              value={whatsappAccountName}
+              onChange={(e) => setWhatsappAccountName(e.target.value)}
+              placeholder="Vidya Library"
+            />
+          </div>
+          <div className="lms-field">
+            <label>Official WhatsApp Number (with 91)</label>
+            <input
+              type="text"
+              value={whatsappNumber}
+              onChange={(e) => setWhatsappNumber(e.target.value)}
+              placeholder="919999893075"
+            />
+          </div>
+          <div className="lms-field">
+            <label>Reminder Window (Days Before Expiry)</label>
+            <select value={days} onChange={(e) => setDays(e.target.value)}>
+              <option value="2">2 Days Before Expiry</option>
+              <option value="3">3 Days Before Expiry (Recommended)</option>
+              <option value="5">5 Days Before Expiry</option>
+              <option value="7">7 Days Before Expiry</option>
+            </select>
+          </div>
+          <div className="lms-field">
+            <label>WhatsApp Sending Mode</label>
+            <select
+              value={whatsappAutoMode}
+              onChange={(e) => setWhatsappAutoMode(e.target.value)}
+            >
+              <option value="manual_link">
+                WhatsApp Business App (1-Click Pre-filled Chat — Free)
+              </option>
+              <option value="meta_cloud_api">
+                Official Meta WhatsApp Cloud API (100% Automatic)
+              </option>
+              <option value="webhook_api">
+                Wati / Interakt / AiSensy / Webhook API (100% Automatic)
+              </option>
+            </select>
+          </div>
+        </div>
+
+        {whatsappAutoMode === 'meta_cloud_api' && (
+          <div
+            style={{
+              background: 'var(--off-white)',
+              border: '1px solid var(--border)',
+              borderRadius: 10,
+              padding: 12,
+              marginBottom: 14,
+            }}
+          >
+            <div className="lms-form-grid">
+              <div className="lms-field">
+                <label>Meta Phone Number ID *</label>
+                <input
+                  type="text"
+                  value={whatsappPhoneNumberId}
+                  onChange={(e) => setWhatsappPhoneNumberId(e.target.value)}
+                  placeholder="e.g. 345678901234567"
+                />
+              </div>
+              <div className="lms-field">
+                <label>Approved Template Name (Optional)</label>
+                <input
+                  type="text"
+                  value={whatsappTemplateName}
+                  onChange={(e) => setWhatsappTemplateName(e.target.value)}
+                  placeholder="e.g. vidya_library_fee_reminder"
+                />
+              </div>
+              <div className="lms-field lms-form-full">
+                <label>Meta Permanent Access Token *</label>
+                <input
+                  type="password"
+                  value={whatsappAccessToken}
+                  onChange={(e) => setWhatsappAccessToken(e.target.value)}
+                  placeholder="EAA..."
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {whatsappAutoMode === 'webhook_api' && (
+          <div
+            style={{
+              background: 'var(--off-white)',
+              border: '1px solid var(--border)',
+              borderRadius: 10,
+              padding: 12,
+              marginBottom: 14,
+            }}
+          >
+            <div className="lms-form-grid">
+              <div className="lms-field lms-form-full">
+                <label>Webhook / Provider API URL *</label>
+                <input
+                  type="url"
+                  value={whatsappWebhookUrl}
+                  onChange={(e) => setWhatsappWebhookUrl(e.target.value)}
+                  placeholder="https://live-mt-server.wati.io/..."
+                />
+              </div>
+              <div className="lms-field lms-form-full">
+                <label>API Key / Bearer Token (Optional)</label>
+                <input
+                  type="password"
+                  value={whatsappAccessToken}
+                  onChange={(e) => setWhatsappAccessToken(e.target.value)}
+                  placeholder="Optional Bearer token"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="lms-field" style={{ marginBottom: 14 }}>
+          <label>Student QR Renewal Base URL (for {'{paymentLink}'})</label>
+          <input
+            type="url"
+            value={renewalBaseUrl}
+            onChange={(e) => setRenewalBaseUrl(e.target.value)}
+            placeholder="https://vidyagroups.com/library-register"
+          />
+        </div>
+
+        <div className="lms-field" style={{ marginBottom: 14 }}>
+          <label>
+            Reminder Message Template (Variables: {'{name}'}, {'{plan}'}, {'{seat}'}, {'{expiryDate}'}, {'{daysNote}'}, {'{amount}'}, {'{paymentLink}'})
+          </label>
+          <textarea
+            rows={4}
+            value={template}
+            onChange={(e) => setTemplate(e.target.value)}
+          />
+        </div>
+
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button type="submit" className="lms-btn lms-btn-primary" disabled={saving}>
+            {saving ? 'Saving...' : 'Save WhatsApp & Reminder Settings'}
+          </button>
+        </div>
+      </form>
+
+      <div
+        style={{
+          marginTop: 16,
+          padding: 12,
+          borderRadius: 10,
+          background: 'var(--off-white)',
+          border: '1px solid var(--border)',
+        }}
+      >
+        <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 8 }}>
+          Test Send Reminder (Verify your Vidya Library WhatsApp setup)
+        </label>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <input
+            type="tel"
+            placeholder="Enter 10-digit WhatsApp number"
+            value={testPhone}
+            onChange={(e) => setTestPhone(e.target.value)}
+            style={{
+              flex: '1 1 200px',
+              padding: '8px 12px',
+              border: '1.5px solid var(--border)',
+              borderRadius: 8,
+              fontSize: 13,
+            }}
+          />
+          <button
+            type="button"
+            className="lms-btn lms-btn-green lms-btn-sm"
+            disabled={testing}
+            onClick={handleTestSend}
+          >
+            <Send size={13} /> {testing ? 'Sending...' : 'Test Send Reminder'}
+          </button>
+        </div>
+      </div>
+
+      <div
+        style={{
+          marginTop: 16,
+          padding: 14,
+          borderRadius: 10,
+          background: '#f0fdf4',
+          border: '1px solid #bbf7d0',
+          fontSize: 12,
+          color: '#166534',
+          lineHeight: 1.6,
+        }}
+      >
+        <strong>100% Automatic Daily WhatsApp + Email Cron Included:</strong>
+        <br />
+        <code>.github/workflows/library-reminders.yml</code> runs every morning at 9:00 AM IST. Add{' '}
+        <code>FIREBASE_PROJECT_ID</code> + your Vidya Library WhatsApp Cloud API secrets (
+        <code>WHATSAPP_PHONE_NUMBER_ID</code> &amp; <code>WHATSAPP_ACCESS_TOKEN</code> or{' '}
+        <code>WHATSAPP_WEBHOOK_URL</code>) and/or <code>RESEND_API_KEY</code> in GitHub Secrets — the system will automatically remind expiring students every day!
+      </div>
+    </div>
+  );
+}
+
+function SettingsTabPanel({ settings, onSaved, onExport }) {
+  const [enableQr, setEnableQr] = useState(Boolean(settings.enableQrPaymentStep));
+  const [qrDataUrl, setQrDataUrl] = useState(settings.qrCodeDataUrl || '');
+  const [upiId, setUpiId] = useState(settings.upiId || '9999893075@ptyes');
+  const [upiPayeeName, setUpiPayeeName] = useState(settings.upiPayeeName || 'Vidya Library');
+  const [totalSeats, setTotalSeats] = useState(String(settings.totalSeats));
+  const [whatsappNumber, setWhatsappNumber] = useState(settings.whatsappNumber || '');
+  const [adminPassword, setAdminPassword] = useState(settings.adminPassword || '');
+  const [plans, setPlans] = useState(settings.plans);
+  const [saving, setSaving] = useState(false);
+  const [qrError, setQrError] = useState('');
+
+  const sampleDynamicQr = resolveStudentQrImage(
+    { regId: 'SAMPLE', name: 'Vidya Library' },
+    { ...settings, upiId, upiPayeeName },
+    plans[0]?.price || 1199
+  );
+
+  const handleQrUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setQrError('');
+    try {
+      const resized = await resizeImageToDataUrl(file, 500);
+      setQrDataUrl(resized);
+    } catch (err) {
+      setQrError(err?.message || 'Unable to process image.');
+    }
+  };
+
+  const updatePlanField = (idx, key, val) => {
+    setPlans((prev) =>
+      prev.map((p, i) => (i === idx ? { ...p, [key]: key === 'name' ? val : Number(val) || 0 } : p))
+    );
+  };
+
+  const handleSaveAll = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await updateLibrarySettings({
+        enableQrPaymentStep: enableQr,
+        qrCodeDataUrl: qrDataUrl,
+        upiId: upiId.trim(),
+        upiPayeeName: upiPayeeName.trim() || 'Vidya Library',
+        totalSeats: Math.max(1, Math.min(200, Number(totalSeats) || 85)),
+        whatsappNumber: whatsappNumber.replace(/\D/g, ''),
+        adminPassword: adminPassword.trim() || DEFAULT_LIBRARY_SETTINGS.adminPassword,
+        plans,
+      });
+      onSaved('QR code & library settings saved!');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleClearStudents = async () => {
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm('Clear all student records from storage? Settings and QR code will be kept.')
+    ) {
+      return;
+    }
+    await resetDemoData();
+    onSaved('All student records cleared.');
+  };
+
+  return (
+    <form onSubmit={handleSaveAll} className="lms-settings-grid">
+      {/* QR Code Card */}
+      <div className="lms-card">
+        <div className="lms-card-header">
+          <div>
+            <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 20 }}>
+              Payment QR Code &amp; Registration Step
+            </h2>
+            <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              Upload your UPI / Bank QR image or toggle the QR payment step ON/OFF.
+            </p>
+          </div>
+        </div>
+
+        <label
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '12px 14px',
+            borderRadius: 10,
+            background: 'var(--off-white)',
+            border: '1px solid var(--border)',
+            marginBottom: 16,
+            cursor: 'pointer',
+            fontSize: 13,
+            fontWeight: 600,
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={enableQr}
+            onChange={(e) => setEnableQr(e.target.checked)}
+            style={{ width: 17, height: 17, accentColor: 'var(--library-color)' }}
+          />
+          Show QR Payment Step on Student Registration Form
+        </label>
+
+        {qrError && <div className="lms-error">{qrError}</div>}
+
+        <div className="lms-form-grid" style={{ marginBottom: 16 }}>
+          <div className="lms-field">
+            <label>UPI ID (Auto-generates Exact-Amount QR per Student)</label>
+            <input
+              type="text"
+              placeholder="e.g. 9999893075@ptyes"
+              value={upiId}
+              onChange={(e) => setUpiId(e.target.value)}
+            />
+          </div>
+          <div className="lms-field">
+            <label>UPI Payee Name (Shown in GPay / PhonePe)</label>
+            <input
+              type="text"
+              placeholder="Vidya Library"
+              value={upiPayeeName}
+              onChange={(e) => setUpiPayeeName(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="lms-qr-box">
+          {upiId.trim() && sampleDynamicQr.qrUrl ? (
+            <>
+              <img
+                src={sampleDynamicQr.qrUrl}
+                alt="Live Dynamic UPI QR Preview"
+                className="lms-qr-img"
+              />
+              <p style={{ fontSize: 12, fontWeight: 700, color: '#166534' }}>
+                Live Dynamic UPI QR Active ({upiId.trim()} · Sample ₹{plans[0]?.price || 1199})
+              </p>
+              <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                Every student automatically gets a custom QR locked to their exact plan/custom fee.
+              </p>
+            </>
+          ) : qrDataUrl ? (
+            <>
+              <img src={qrDataUrl} alt="Uploaded Owner QR" className="lms-qr-img" />
+              <button
+                type="button"
+                className="lms-btn lms-btn-outline lms-btn-sm"
+                onClick={() => setQrDataUrl('')}
+              >
+                Remove Static QR Image
+              </button>
+            </>
+          ) : (
+            <div style={{ padding: '12px 0' }}>
+              <QrCode size={42} color="var(--text-muted)" style={{ marginBottom: 6 }} />
+              <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                Enter your UPI ID above or upload a static QR image below.
+              </p>
+            </div>
+          )}
+        </div>
+
+        <div className="lms-field">
+          <label>Optional Backup Static QR Image (PNG / JPG)</label>
+          <label
+            className="lms-btn lms-btn-outline"
+            style={{ width: '100%', cursor: 'pointer' }}
+          >
+            <Upload size={15} /> {qrDataUrl ? 'Replace Static QR Image' : 'Upload Static QR Image'}
+            <input
+              type="file"
+              accept="image/*"
+              onChange={handleQrUpload}
+              style={{ display: 'none' }}
+            />
+          </label>
+        </div>
+      </div>
+
+      {/* Plans & General Settings Card */}
+      <div className="lms-card">
+        <div className="lms-card-header">
+          <div>
+            <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 20 }}>
+              Plans, Seats &amp; Security
+            </h2>
+            <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              Prices update automatically on both Registration Form and Dashboard.
+            </p>
+          </div>
+        </div>
+
+        <div className="lms-form-grid" style={{ marginBottom: 14 }}>
+          <div className="lms-field">
+            <label>Total Library Seats</label>
+            <input
+              type="number"
+              min="1"
+              max="200"
+              value={totalSeats}
+              onChange={(e) => setTotalSeats(e.target.value)}
+            />
+          </div>
+          <div className="lms-field">
+            <label>Owner WhatsApp (with 91)</label>
+            <input
+              type="text"
+              value={whatsappNumber}
+              onChange={(e) => setWhatsappNumber(e.target.value)}
+            />
+          </div>
+          <div className="lms-field lms-form-full">
+            <label>Dashboard Admin Password (Local Mode)</label>
+            <input
+              type="text"
+              value={adminPassword}
+              onChange={(e) => setAdminPassword(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div style={{ marginBottom: 16 }}>
+          <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 8 }}>
+            Membership Plans &amp; Fees (₹)
+          </label>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {plans.map((p, idx) => (
+              <div
+                key={p.id}
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1.4fr 0.8fr 0.8fr',
+                  gap: 8,
+                  alignItems: 'center',
+                }}
+              >
+                <input
+                  type="text"
+                  value={p.name}
+                  onChange={(e) => updatePlanField(idx, 'name', e.target.value)}
+                  style={{ padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 8, fontSize: 13 }}
+                />
+                <input
+                  type="number"
+                  value={p.durationDays}
+                  onChange={(e) => updatePlanField(idx, 'durationDays', e.target.value)}
+                  title="Duration in days"
+                  style={{ padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 8, fontSize: 13 }}
+                />
+                <input
+                  type="number"
+                  value={p.price}
+                  onChange={(e) => updatePlanField(idx, 'price', e.target.value)}
+                  title="Fee in INR"
+                  style={{ padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 8, fontSize: 13 }}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button type="submit" className="lms-btn lms-btn-primary" disabled={saving}>
+            {saving ? 'Saving...' : 'Save All Settings'}
+          </button>
+          <button type="button" className="lms-btn lms-btn-outline" onClick={onExport}>
+            <Download size={15} /> Backup CSV
+          </button>
+          <button
+            type="button"
+            className="lms-btn lms-btn-outline"
+            style={{ color: '#b91c1c' }}
+            onClick={handleClearStudents}
+          >
+            <Trash2 size={15} /> Clear Student Data
+          </button>
+        </div>
+
+        <div
+          style={{
+            marginTop: 18,
+            padding: 12,
+            borderRadius: 10,
+            background: 'var(--off-white)',
+            border: '1px solid var(--border)',
+            fontSize: 12,
+            color: 'var(--text-muted)',
+            lineHeight: 1.55,
+          }}
+        >
+          <strong>Sync Across Mobile &amp; Laptop (Firebase Cloud):</strong> Add your Firebase Web App keys in <code>.env</code> (see <code>.env.example</code>) and enable Firestore + Email/Password Auth in Firebase Console. Until then, Local Mode works immediately in this browser.
+        </div>
+      </div>
+    </form>
+  );
+}
+
+function StudentActionModal({
+  modal,
+  settings,
+  occupiedSeats,
+  seatLabels,
+  onClose,
+  onDone,
+}) {
+  const st = modal.student || {};
+  const defaultPlan = findPlan(settings, st.planId || settings.plans[0].id);
+
+  const [name, setName] = useState(st.name || '');
+  const [phone, setPhone] = useState(st.phone || '');
+  const [email, setEmail] = useState(st.email || '');
+  const [course, setCourse] = useState(st.course || 'UPSC Aspirant');
+  const [shift, setShift] = useState(st.shift || '24×7 Full Access');
+  const [planId, setPlanId] = useState(defaultPlan.id);
+  const [seatNumber, setSeatNumber] = useState(
+    modal.presetSeat || st.seatNumber || st.previousSeat || ''
+  );
+  const [startDate, setStartDate] = useState(st.startDate || getTodayISO());
+  const [expiryDate, setExpiryDate] = useState(
+    st.expiryDate || addDaysISO(getTodayISO(), defaultPlan.durationDays)
+  );
+  const [customFee, setCustomFee] = useState(
+    String(st.planPrice || defaultPlan.price)
+  );
+  const [amountPaid, setAmountPaid] = useState(
+    st.amountPaid !== undefined && modal.type === 'approve'
+      ? String(st.amountPaid || st.planPrice || defaultPlan.price)
+      : String(st.planPrice || defaultPlan.price)
+  );
+  const [paymentMode, setPaymentMode] = useState(st.paymentMode || 'QR / UPI');
+  const [utr, setUtr] = useState(st.utr || '');
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState('');
+
+  const handlePlanSelect = (nextPlanId) => {
+    const plan = findPlan(settings, nextPlanId);
+    setPlanId(plan.id);
+    setCustomFee(String(plan.price));
+    setAmountPaid(String(plan.price));
+    if (modal.type === 'walkin') {
+      setExpiryDate(addDaysISO(startDate, plan.durationDays));
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setErr('');
+    setSaving(true);
+    try {
+      if (modal.type === 'walkin') {
+        if (!name.trim() || phone.replace(/\D/g, '').length < 10) {
+          throw new Error('Please enter student name and valid 10-digit mobile.');
+        }
+        await createWalkInStudent({
+          name,
+          phone,
+          email,
+          course,
+          shift,
+          planId,
+          seatNumber,
+          startDate,
+          expiryDate,
+          customFee,
+          amountPaid,
+          paymentMode,
+          utr,
+        });
+        onDone(`Walk-in student ${name} added and activated.`);
+      } else if (modal.type === 'approve') {
+        await approveStudentRegistration(st.id, {
+          seatNumber,
+          customFee,
+          amountPaid,
+          startDate,
+          paymentMode,
+          utr,
+        });
+        onDone(`${st.name} approved and seat ${seatNumber || 'assigned'} activated!`);
+      } else if (modal.type === 'renew') {
+        const updated = await renewStudentSubscription(st.id, {
+          planId,
+          customFee,
+          amountPaid,
+          paymentMode,
+        });
+        onDone(`${st.name} renewed till ${updated.formattedExpiryDate}!`);
+      } else if (modal.type === 'edit') {
+        await updateStudentDetails(st.id, {
+          name,
+          phone,
+          email,
+          course,
+          shift,
+          seatNumber,
+          startDate,
+          expiryDate,
+          planPrice: Number(customFee) > 0 ? Number(customFee) : st.planPrice,
+        });
+        onDone(`Updated details for ${name}.`);
+      } else if (modal.type === 'rejoin') {
+        await rejoinLibraryStudent(st.id, {
+          seatNumber,
+          planId,
+          amountPaid,
+          paymentMode,
+        });
+        onDone(`${st.name} reactivated!`);
+      }
+    } catch (error) {
+      setErr(error?.message || 'Action failed.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const titles = {
+    walkin: 'Add Walk-in Student',
+    approve: `Approve Registration: ${st.name}`,
+    renew: `Renew Membership: ${st.name}`,
+    edit: `Edit Student: ${st.name}`,
+    rejoin: `Rejoin Library: ${st.name}`,
+  };
+
+  const availableSeatOptions = seatLabels.filter(
+    (s) => !occupiedSeats[s] || occupiedSeats[s].id === st.id
+  );
+
+  return (
+    <div className="lms-modal-backdrop" onClick={onClose}>
+      <div className="lms-modal" onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+          <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 20 }}>
+            {titles[modal.type]}
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        {err && <div className="lms-error">{err}</div>}
+
+        <form onSubmit={handleSubmit}>
+          <div className="lms-form-grid">
+            {(modal.type === 'walkin' || modal.type === 'edit') && (
+              <>
+                <div className="lms-field">
+                  <label>Full Name *</label>
+                  <input value={name} onChange={(e) => setName(e.target.value)} required />
+                </div>
+                <div className="lms-field">
+                  <label>Mobile Number *</label>
+                  <input value={phone} onChange={(e) => setPhone(e.target.value)} required />
+                </div>
+                <div className="lms-field">
+                  <label>Email</label>
+                  <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+                </div>
+                <div className="lms-field">
+                  <label>Exam / Course</label>
+                  <select value={course} onChange={(e) => setCourse(e.target.value)}>
+                    <option>UPSC Aspirant</option>
+                    <option>SSC / Banking</option>
+                    <option>College Student</option>
+                    <option>CA / Medical / Other</option>
+                    <option>Working Professional</option>
+                  </select>
+                </div>
+                <div className="lms-field">
+                  <label>Shift</label>
+                  <select value={shift} onChange={(e) => setShift(e.target.value)}>
+                    <option>24×7 Full Access</option>
+                    <option>Morning (6 AM – 2 PM)</option>
+                    <option>Evening (2 PM – 10 PM)</option>
+                    <option>Night (10 PM – 6 AM)</option>
+                  </select>
+                </div>
+              </>
+            )}
+
+            {modal.type !== 'edit' && (
+              <div className="lms-field">
+                <label>Membership Plan</label>
+                <select value={planId} onChange={(e) => handlePlanSelect(e.target.value)}>
+                  {settings.plans.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} — ₹{p.price}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {modal.type !== 'renew' && (
+              <div className="lms-field">
+                <label>Seat Assignment</label>
+                <select value={seatNumber} onChange={(e) => setSeatNumber(e.target.value)}>
+                  <option value="">Unassigned / Floating</option>
+                  {availableSeatOptions.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {(modal.type === 'walkin' || modal.type === 'approve' || modal.type === 'edit') && (
+              <div className="lms-field">
+                <label>Start Date</label>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                />
+              </div>
+            )}
+
+            {(modal.type === 'walkin' || modal.type === 'edit') && (
+              <div className="lms-field">
+                <label>Expiry Date</label>
+                <input
+                  type="date"
+                  value={expiryDate}
+                  onChange={(e) => setExpiryDate(e.target.value)}
+                />
+              </div>
+            )}
+
+            <div className="lms-field">
+              <label>Student Fee Amount (₹) — Admin Custom</label>
+              <input
+                type="number"
+                min="1"
+                value={customFee}
+                onChange={(e) => setCustomFee(e.target.value)}
+              />
+            </div>
+
+            {modal.type !== 'edit' && (
+              <>
+                <div className="lms-field">
+                  <label>Amount Received (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={amountPaid}
+                    onChange={(e) => setAmountPaid(e.target.value)}
+                  />
+                </div>
+                <div className="lms-field">
+                  <label>Payment Mode</label>
+                  <select value={paymentMode} onChange={(e) => setPaymentMode(e.target.value)}>
+                    <option>QR / UPI</option>
+                    <option>Cash / Counter</option>
+                  </select>
+                </div>
+              </>
+            )}
+
+            {modal.type === 'approve' && (
+              <div className="lms-field lms-form-full">
+                <label>UTR / Payment Reference (if UPI)</label>
+                <input value={utr} onChange={(e) => setUtr(e.target.value)} placeholder="Optional UTR number" />
+              </div>
+            )}
+
+            {modal.type === 'renew' && (
+              <div className="lms-form-full" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                Current expiry: <strong>{formatDateDisplay(st.expiryDate)}</strong>. Renewing extends validity cleanly by the selected plan duration.
+              </div>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
+            <button type="button" className="lms-btn lms-btn-outline" onClick={onClose}>
+              Cancel
+            </button>
+            <button type="submit" className="lms-btn lms-btn-primary" disabled={saving}>
+              {saving ? 'Saving...' : 'Confirm & Save'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function StudentQrModal({ student, settings, onClose, onSendReminder, onSaved }) {
+  const [feeInput, setFeeInput] = useState(String(student.planPrice || 1199));
+  const [saving, setSaving] = useState(false);
+
+  const effectiveAmount = Number(feeInput) > 0 ? Number(feeInput) : Number(student.planPrice) || 1199;
+  const studentWithFee = { ...student, planPrice: effectiveAmount };
+  const qrInfo = resolveStudentQrImage(studentWithFee, settings, effectiveAmount);
+
+  const handleSaveFee = async () => {
+    if (!(Number(feeInput) > 0)) return;
+    setSaving(true);
+    try {
+      await updateStudentDetails(student.id, { planPrice: Number(feeInput) });
+      onSaved(`Custom fee ₹${feeInput} saved for ${student.name}.`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="lms-modal-backdrop" onClick={onClose}>
+      <div className="lms-modal" onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+          <div>
+            <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 20 }}>
+              Payment QR: {student.name}
+            </h3>
+            <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              {student.regId} · Seat {student.seatNumber || 'Counter'} · {student.planName}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        <div className="lms-field" style={{ marginBottom: 14 }}>
+          <label>Custom / Monthly Fee Amount (₹)</label>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input
+              type="number"
+              min="1"
+              value={feeInput}
+              onChange={(e) => setFeeInput(e.target.value)}
+            />
+            <button
+              type="button"
+              className="lms-btn lms-btn-outline lms-btn-sm"
+              disabled={saving}
+              onClick={handleSaveFee}
+            >
+              {saving ? 'Saving...' : 'Save Fee'}
+            </button>
+          </div>
+        </div>
+
+        <div className="lms-qr-box">
+          {qrInfo.qrUrl ? (
+            <>
+              <img
+                src={qrInfo.qrUrl}
+                alt={`UPI QR for ${student.name}`}
+                className="lms-qr-img"
+              />
+              <p style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-dark)' }}>
+                Exact Payable: ₹{effectiveAmount}
+              </p>
+              <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>
+                UPI ID: <strong>{qrInfo.upiId || settings.upiId}</strong> ({qrInfo.payeeName})
+              </p>
+            </>
+          ) : (
+            <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+              Configure a UPI ID in Settings to generate dynamic QR codes.
+            </p>
+          )}
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'space-between' }}>
+          {qrInfo.qrUrl && (
+            <a
+              href={qrInfo.qrUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="lms-btn lms-btn-outline lms-btn-sm"
+            >
+              <ExternalLink size={14} /> Open QR Image
+            </a>
+          )}
+          <button
+            type="button"
+            className="lms-btn lms-btn-green lms-btn-sm"
+            onClick={() => onSendReminder(studentWithFee)}
+          >
+            <Send size={14} /> Send Reminder + QR on WhatsApp
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

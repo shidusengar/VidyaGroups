@@ -66,3 +66,18 @@ This codebase dynamically generates location-specific landing pages for target k
 - `/tiffin-service-in-indirapuram.html`
 
 A complete `sitemap.xml` and `robots.txt` are included in the `public/` directory for Google Search Console integration. Google Analytics (GA4) tracking is also injected into `index.html`.
+
+## 📚 Vidya Library Management System (LMS)
+
+Vidya Library includes a built-in Student Registration & Owner Management Dashboard powered by React + Firebase (with automatic Local Mode browser fallback):
+
+- **Online Registration (`/library` & `/library-register`)**: Students fill out their details, select an available seat (`S-01` to `S-50`), view auto-calculated Start & Expiry dates, optionally pay via the Owner's QR code (or choose Pay at Counter), and get an instant printable Registration Pass.
+- **Owner Admin Dashboard (`/library-admin`)**:
+  - Live metrics for **Active Studying**, **Expiring in 2–3 Days**, **Fee Due / Overdue**, **Left Library**, **Pending Approvals**, and **Monthly Collection**.
+  - Interactive **50-Seat Live Map** with 1-click Walk-in admission, Registration approval, Plan renewal, Mark as Left (frees seat), and CSV Export.
+  - **QR Code & Settings Tab**: Upload your UPI/Bank QR code image directly from your device, toggle the QR payment step ON/OFF, edit plan fees, and change the dashboard password (default Local Mode password: `Vidya@2026`).
+- **Cloud Sync, Vidya Library WhatsApp & Daily Auto-Reminders**:
+  - Copy `.env.example` to `.env` and add your Firebase Web App credentials to sync across mobile and laptop in real time.
+  - Inside `/library-admin` → **Auto-Reminders** tab, connect your **Vidya Library** WhatsApp Business number (instant 1-click **Send Reminder** with pre-filled QR renewal link `?renew=VL-...`) OR connect **Meta WhatsApp Cloud API / Wati / Interakt** for 1-click & bulk automatic sending.
+  - Add `FIREBASE_PROJECT_ID` plus your WhatsApp Cloud API secrets (`WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, optional `WHATSAPP_TEMPLATE_NAME` or `WHATSAPP_WEBHOOK_URL`) and/or `RESEND_API_KEY` in GitHub Repository Secrets so `.github/workflows/library-reminders.yml` sends automated daily reminders at 9:00 AM IST.
+

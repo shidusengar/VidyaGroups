@@ -1,11 +1,13 @@
-import { VolumeX, Snowflake, Wifi, Lightbulb, Armchair, Lock, CupSoda, Camera, PersonStanding, GraduationCap, Landmark, Briefcase, Smartphone, Trash2, Clock, Phone, MessageCircle, MapPin, Mail, BookOpen, ClipboardList, Star, Shield, Sun, Moon } from 'lucide-react';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { VolumeX, Snowflake, Wifi, Lightbulb, Armchair, Lock, CupSoda, Camera, PersonStanding, GraduationCap, Landmark, Briefcase, Smartphone, Trash2, Clock, Phone, MessageCircle, MapPin, Mail, BookOpen, ClipboardList, Star, Shield, Sun, Moon, UserPlus, ShieldCheck } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
-import StatsBar        from '../components/StatsBar';
-import TestimonialCard from '../components/TestimonialCard';
-import ContactForm     from '../components/ContactForm';
+import StatsBar                from '../components/StatsBar';
+import TestimonialCard         from '../components/TestimonialCard';
+import LibraryRegistrationForm from '../components/LibraryRegistrationForm';
 
 const LIB_STATS = [
-  { num: '50+',  label: 'Seats Available'    },
+  { num: '80+',  label: 'Seats Available'    },
   { num: '24×7', label: 'Open Always'        },
   { num: '6+',   label: 'Years Running'      },
   { num: '100%', label: 'Quiet Environment'  },
@@ -52,17 +54,16 @@ const CONTACT_ITEMS = [
   [<Mail size={24} color='var(--text-muted)' />, 'vidyalibrary2026@gmail.com',          'Reply within 24 hours'      ],
 ];
 
-const CONTACT_FIELDS = [
-  { name: 'name',   label: 'Your Name *',          type: 'text',     placeholder: 'Enter full name'         },
-  { name: 'mobile', label: 'Mobile Number *',         type: 'tel',      placeholder: '10-digit mobile number'   },
-  { name: 'plan',   label: 'Select Plan',            type: 'select',   options: ['Monthly (1 Month)','3 Months — Most Popular','6 Months — Best Value','Just want to visit first'] },
-  { name: 'study',  label: 'What do you study?',   type: 'select',   options: ['College Student (B.Tech / B.Sc / B.Com etc.)','UPSC Aspirant','SSC / Banking Exam','School Student','Working Professional','Other'] },
-  { name: 'query',  label: 'Any Questions? (Optional)',  type: 'textarea', placeholder: 'Ask any question here...' },
-];
-
 export default function Library() {
+  const [selectedPlanId, setSelectedPlanId] = useState('quarterly');
+
   const scrollToPlans = () =>
     document.getElementById('library-plans')?.scrollIntoView({ behavior: 'smooth' });
+
+  const scrollToRegister = (planId = 'quarterly') => {
+    setSelectedPlanId(planId);
+    document.getElementById('library-contact')?.scrollIntoView({ behavior: 'smooth' });
+  };
 
   return (
     <div>
@@ -78,7 +79,7 @@ export default function Library() {
             "@type": "Library",
             "name": "Vidya Library",
             "description": "Peaceful 24x7 study library near ABES College, Om Vihar and Crossings Republik.",
-            "telephone": "+918178453197",
+            "telephone": "+919999893075",
             "priceRange": "₹",
             "address": {
               "@type": "PostalAddress",
@@ -140,8 +141,11 @@ export default function Library() {
             ))}
           </div>
           <div className="hero-btns">
-            <button className="btn-primary" onClick={scrollToPlans}>View Memberships ↓</button>
-            <a href="https://wa.me/919999993069?text=I%20want%20to%20join%20Vidya%20Library" className="btn-outline">
+            <button className="btn-primary" onClick={() => scrollToRegister('quarterly')}>
+              <UserPlus size={18} /> Online Registration
+            </button>
+            <button className="btn-outline" onClick={scrollToPlans}>View Memberships ↓</button>
+            <a href="https://wa.me/919999893075?text=I%20want%20to%20join%20Vidya%20Library" className="btn-outline">
               <MessageCircle size={18} style={{marginRight: 6}} /> Join Now
             </a>
           </div>
@@ -174,8 +178,19 @@ export default function Library() {
                 <li key={f} style={{ fontSize: 13, color: 'var(--text-mid)', padding: '5px 0', borderBottom: '1px solid var(--border)' }}>✅ {f}</li>
               ))}
             </ul>
-            <a href="https://wa.me/919999893075?text=I%20want%20the%20Monthly%20library%20membership" className="lib-plan-btn lib-plan-btn--outline">
-              Get Monthly Plan
+            <button
+              type="button"
+              onClick={() => scrollToRegister('monthly')}
+              className="lib-plan-btn lib-plan-btn--outline"
+              style={{ width: '100%', cursor: 'pointer' }}
+            >
+              Register Online →
+            </button>
+            <a
+              href="https://wa.me/919999893075?text=I%20want%20the%20Monthly%20library%20membership"
+              style={{ display: 'inline-block', marginTop: 10, fontSize: 12, color: 'var(--text-muted)', textDecoration: 'underline' }}
+            >
+              Enquire via WhatsApp
             </a>
           </div>
 
@@ -197,8 +212,19 @@ export default function Library() {
                 <li key={f} style={{ fontSize: 13, color: 'var(--text-mid)', padding: '5px 0', borderBottom: '1px solid var(--border)' }}>✅ {f}</li>
               ))}
             </ul>
-            <a href="https://wa.me/919999893075?text=I%20want%20the%203%20month%20library%20membership" className="lib-plan-btn lib-plan-btn--solid">
-              Get 3-Month Plan
+            <button
+              type="button"
+              onClick={() => scrollToRegister('quarterly')}
+              className="lib-plan-btn lib-plan-btn--solid"
+              style={{ width: '100%', border: 'none', cursor: 'pointer' }}
+            >
+              Register Online →
+            </button>
+            <a
+              href="https://wa.me/919999893075?text=I%20want%20the%203%20month%20library%20membership"
+              style={{ display: 'inline-block', marginTop: 10, fontSize: 12, color: 'var(--text-muted)', textDecoration: 'underline' }}
+            >
+              Enquire via WhatsApp
             </a>
           </div>
 
@@ -219,8 +245,19 @@ export default function Library() {
                 <li key={f} style={{ fontSize: 13, color: 'var(--text-mid)', padding: '5px 0', borderBottom: '1px solid var(--border)' }}>✅ {f}</li>
               ))}
             </ul>
-            <a href="https://wa.me/919999893075?text=I%20want%20the%206%20month%20library%20membership" className="lib-plan-btn lib-plan-btn--outline">
-              Get 6-Month Plan
+            <button
+              type="button"
+              onClick={() => scrollToRegister('halfyearly')}
+              className="lib-plan-btn lib-plan-btn--outline"
+              style={{ width: '100%', cursor: 'pointer' }}
+            >
+              Register Online →
+            </button>
+            <a
+              href="https://wa.me/919999893075?text=I%20want%20the%206%20month%20library%20membership"
+              style={{ display: 'inline-block', marginTop: 10, fontSize: 12, color: 'var(--text-muted)', textDecoration: 'underline' }}
+            >
+              Enquire via WhatsApp
             </a>
           </div>
         </div>
@@ -371,12 +408,19 @@ export default function Library() {
                 ))}
               </ul>
             </div>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
+              <Link to="/library-register" className="lms-btn lms-btn-outline lms-btn-sm">
+                <UserPlus size={14} /> Full Registration Page
+              </Link>
+              <Link to="/library-admin" className="lms-btn lms-btn-outline lms-btn-sm">
+                <ShieldCheck size={14} /> Owner Dashboard
+              </Link>
+            </div>
           </div>
-          <ContactForm
-            fields={CONTACT_FIELDS}
-            submitLabel="Send Membership Enquiry →"
-            submitStyle={{ background: 'var(--library-color)' }}
-            onSubmit={() => alert('Thank you! We will contact you shortly. \\nOr WhatsApp us directly: +91 99998 93075')}
+          <LibraryRegistrationForm
+            key={selectedPlanId}
+            preselectedPlanId={selectedPlanId}
+            compact
           />
         </div>
       </section>

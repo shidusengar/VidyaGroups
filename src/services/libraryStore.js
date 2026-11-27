@@ -1,0 +1,1406 @@
+import { getFirebaseServices, isFirebaseConfigured } from '../lib/firebase';
+
+const STORAGE_STUDENTS_KEY = 'vidya_lms_students_v1';
+const STORAGE_SETTINGS_KEY = 'vidya_lms_settings_v1';
+const STORAGE_INIT_KEY = 'vidya_lms_initialized_v1';
+const LOCAL_EVENT_NAME = 'vidya-lms-change';
+
+export const DEFAULT_LIBRARY_SETTINGS = {
+  settingsVersion: 2,
+  totalSeats: 85,
+  reminderDaysBefore: 3,
+  enableQrPaymentStep: true,
+  qrCodeDataUrl: '',
+  upiId: '9999893075@ptyes',
+  upiPayeeName: 'Vidya Library',
+  whatsappNumber: '919999893075',
+  whatsappAccountName: 'Vidya Library',
+  whatsappAutoMode: 'manual_link',
+  whatsappPhoneNumberId: '',
+  whatsappAccessToken: '',
+  whatsappTemplateName: '',
+  whatsappWebhookUrl: '',
+  renewalBaseUrl: 'https://vidyagroups.com/library-register',
+  adminPassword: 'Vidya@2026',
+  plans: [
+    { id: 'monthly', name: 'Monthly (1 Month)', durationDays: 30, price: 1199 },
+    { id: 'quarterly', name: '3 Months Plan', durationDays: 90, price: 2699 },
+    { id: 'halfyearly', name: '6 Months Plan', durationDays: 180, price: 4999 },
+  ],
+  reminderTemplate:
+    'Hello {name}, gentle reminder from *Vidya Library*: your {plan} membership (Seat {seat}) expires on *{expiryDate}* ({daysNote}). Kindly renew ₹{amount} using our online QR link: {paymentLink} — Thank you, Vidya Library',
+};
+
+// ── Date Helpers (Local Time YYYY-MM-DD) ──────────────────────────────────────
+
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+export function getTodayISO() {
+  const now = new Date();
+  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+}
+
+export function addDaysISO(startISO, days) {
+  const base = parseISODate(startISO) || new Date();
+  const next = new Date(base.getFullYear(), base.getMonth(), base.getDate() + Number(days || 0));
+  return `${next.getFullYear()}-${pad2(next.getMonth() + 1)}-${pad2(next.getDate())}`;
+}
+
+export function parseISODate(iso) {
+  if (!iso || typeof iso !== 'string') return null;
+  const parts = iso.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+  return new Date(parts[0], parts[1] - 1, parts[2]);
+}
+
+export function diffDaysISO(targetISO, baseISO = getTodayISO()) {
+  const target = parseISODate(targetISO);
+  const base = parseISODate(baseISO);
+  if (!target || !base) return 0;
+  const msPerDay = 24 * 60 * 60 * 1000;
+  return Math.round((target.getTime() - base.getTime()) / msPerDay);
+}
+
+export function formatDateDisplay(iso) {
+  const d = parseISODate(iso);
+  if (!d) return '—';
+  return d.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+export function getSeatLabels(totalSeats = 50) {
+  const count = Math.max(1, Math.min(200, Number(totalSeats) || 50));
+  return Array.from({ length: count }, (_, idx) => `S-${pad2(idx + 1)}`);
+}
+
+// ── Settings & Plan Helpers ───────────────────────────────────────────────────
+
+export function mergeSettings(raw) {
+  const safe = raw && typeof raw === 'object' ? raw : {};
+  const isOldVersion = Number(safe.settingsVersion || 1) < 2;
+  const plans =
+    Array.isArray(safe.plans) && safe.plans.length > 0
+      ? safe.plans.map((p, idx) => ({
+          ...DEFAULT_LIBRARY_SETTINGS.plans[idx % DEFAULT_LIBRARY_SETTINGS.plans.length],
+          ...p,
+          durationDays: Number(p.durationDays) || 30,
+          price: Number(p.price) || 0,
+        }))
+      : DEFAULT_LIBRARY_SETTINGS.plans;
+
+  return {
+    ...DEFAULT_LIBRARY_SETTINGS,
+    ...safe,
+    settingsVersion: 2,
+    upiId: safe.upiId?.trim() ? safe.upiId.trim() : DEFAULT_LIBRARY_SETTINGS.upiId,
+    upiPayeeName: safe.upiPayeeName?.trim()
+      ? safe.upiPayeeName.trim()
+      : DEFAULT_LIBRARY_SETTINGS.upiPayeeName,
+    totalSeats:
+      isOldVersion && (!safe.totalSeats || Number(safe.totalSeats) === 50)
+        ? 85
+        : Number(safe.totalSeats) || DEFAULT_LIBRARY_SETTINGS.totalSeats,
+    reminderDaysBefore:
+      safe.reminderDaysBefore !== undefined && safe.reminderDaysBefore !== null
+        ? Number(safe.reminderDaysBefore)
+        : DEFAULT_LIBRARY_SETTINGS.reminderDaysBefore,
+    enableQrPaymentStep:
+      typeof safe.enableQrPaymentStep === 'boolean'
+        ? safe.enableQrPaymentStep
+        : DEFAULT_LIBRARY_SETTINGS.enableQrPaymentStep,
+    plans,
+  };
+}
+
+export function findPlan(settings, planId) {
+  const plans = settings?.plans || DEFAULT_LIBRARY_SETTINGS.plans;
+  return plans.find((p) => p.id === planId) || plans[0];
+}
+
+// ── Enrichment & Dashboard Metrics ────────────────────────────────────────────
+
+export function enrichStudent(student, settings = DEFAULT_LIBRARY_SETTINGS) {
+  const merged = mergeSettings(settings);
+  const today = getTodayISO();
+  const planObj = findPlan(merged, student.planId);
+  const daysRemaining = diffDaysISO(student.expiryDate, today);
+
+  let computedStatus;
+  if (student.lifecycleStatus === 'left') {
+    computedStatus = 'left';
+  } else if (student.lifecycleStatus === 'pending') {
+    computedStatus = 'pending';
+  } else if (daysRemaining < 0) {
+    computedStatus = 'overdue';
+  } else if (daysRemaining <= merged.reminderDaysBefore) {
+    computedStatus = 'expiring_soon';
+  } else {
+    computedStatus = 'active';
+  }
+
+  let daysNote;
+  if (computedStatus === 'left') {
+    daysNote = student.leftDate ? `Left on ${formatDateDisplay(student.leftDate)}` : 'Left library';
+  } else if (computedStatus === 'pending') {
+    daysNote = 'Awaiting admin approval';
+  } else if (daysRemaining < 0) {
+    const overdueDays = Math.abs(daysRemaining);
+    daysNote = `Overdue by ${overdueDays} day${overdueDays === 1 ? '' : 's'}`;
+  } else if (daysRemaining === 0) {
+    daysNote = 'Expires today';
+  } else if (daysRemaining === 1) {
+    daysNote = '1 day left';
+  } else {
+    daysNote = `${daysRemaining} days left`;
+  }
+
+  const totalPaid = Array.isArray(student.payments)
+    ? student.payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0)
+    : Number(student.amountPaid) || 0;
+
+  return {
+    ...student,
+    planObj,
+    planName: student.planName || planObj.name,
+    planPrice: Number(student.planPrice ?? planObj.price),
+    daysRemaining,
+    computedStatus,
+    daysNote,
+    totalPaid,
+    remindedToday: student.lastReminderDate === today,
+    formattedStartDate: formatDateDisplay(student.startDate),
+    formattedExpiryDate: formatDateDisplay(student.expiryDate),
+  };
+}
+
+export function computeDashboardMetrics(enrichedStudents, settings = DEFAULT_LIBRARY_SETTINGS) {
+  const merged = mergeSettings(settings);
+  const currentMonth = getTodayISO().slice(0, 7);
+
+  let studyingActive = 0;
+  let expiringSoon = 0;
+  let feeDue = 0;
+  let pending = 0;
+  let left = 0;
+  let monthlyCollection = 0;
+  let estimatedDueAmount = 0;
+
+  const occupiedSeats = {};
+
+  for (const st of enrichedStudents) {
+    if (st.computedStatus === 'active') studyingActive += 1;
+    else if (st.computedStatus === 'expiring_soon') {
+      expiringSoon += 1;
+      estimatedDueAmount += Number(st.planPrice) || 0;
+    } else if (st.computedStatus === 'overdue') {
+      feeDue += 1;
+      estimatedDueAmount += Number(st.planPrice) || 0;
+    } else if (st.computedStatus === 'pending') {
+      pending += 1;
+    } else if (st.computedStatus === 'left') {
+      left += 1;
+    }
+
+    if (st.lifecycleStatus !== 'left' && st.seatNumber) {
+      occupiedSeats[st.seatNumber] = st;
+    }
+
+    if (Array.isArray(st.payments)) {
+      for (const p of st.payments) {
+        if (typeof p.date === 'string' && p.date.startsWith(currentMonth)) {
+          monthlyCollection += Number(p.amount) || 0;
+        }
+      }
+    }
+  }
+
+  const activeCount = studyingActive + expiringSoon + feeDue;
+  const occupiedCount = Object.keys(occupiedSeats).length;
+  const availableSeatsCount = Math.max(0, merged.totalSeats - occupiedCount);
+
+  return {
+    activeCount,
+    studyingActive,
+    expiringSoon,
+    feeDue,
+    pending,
+    left,
+    occupiedSeats,
+    occupiedCount,
+    availableSeatsCount,
+    monthlyCollection,
+    estimatedDueAmount,
+  };
+}
+
+// ── Local Storage & Seed Helpers ──────────────────────────────────────────────
+
+function buildDemoSeedStudents() {
+  const today = getTodayISO();
+  const y = today.slice(0, 4);
+  return [
+    {
+      id: 'demo-1',
+      regId: `VL-${y}-1024`,
+      name: 'Aarav Sharma',
+      phone: '9871234501',
+      email: 'aarav.sharma@example.com',
+      course: 'UPSC Aspirant',
+      shift: '24×7 Full Access',
+      planId: 'quarterly',
+      planName: '3 Months Plan',
+      planPrice: 2699,
+      seatNumber: 'S-01',
+      lockerRequired: true,
+      startDate: addDaysISO(today, -72),
+      expiryDate: addDaysISO(today, 18),
+      lifecycleStatus: 'active',
+      paymentMode: 'QR / UPI',
+      utr: '432819044112',
+      amountPaid: 2699,
+      payments: [{ date: addDaysISO(today, -72), amount: 2699, mode: 'QR / UPI', note: '3 Months admission' }],
+      lastReminderDate: '',
+      reminderCount: 0,
+      notes: 'Regular morning-to-night reader',
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: 'demo-2',
+      regId: `VL-${y}-1031`,
+      name: 'Priya Verma',
+      phone: '9871234502',
+      email: 'priya.verma@example.com',
+      course: 'SSC / Banking',
+      shift: 'Morning (6 AM – 2 PM)',
+      planId: 'monthly',
+      planName: 'Monthly (1 Month)',
+      planPrice: 1199,
+      seatNumber: 'S-04',
+      lockerRequired: false,
+      startDate: addDaysISO(today, -28),
+      expiryDate: addDaysISO(today, 2),
+      lifecycleStatus: 'active',
+      paymentMode: 'QR / UPI',
+      utr: '432980112233',
+      amountPaid: 1199,
+      payments: [{ date: addDaysISO(today, -28), amount: 1199, mode: 'QR / UPI', note: 'Monthly renewal' }],
+      lastReminderDate: '',
+      reminderCount: 0,
+      notes: 'Expires in 2 days',
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: 'demo-3',
+      regId: `VL-${y}-1038`,
+      name: 'Rohan Chauhan',
+      phone: '9871234503',
+      email: 'rohan.chauhan@example.com',
+      course: 'College Student',
+      shift: '24×7 Full Access',
+      planId: 'monthly',
+      planName: 'Monthly (1 Month)',
+      planPrice: 1199,
+      seatNumber: 'S-07',
+      lockerRequired: true,
+      startDate: addDaysISO(today, -29),
+      expiryDate: addDaysISO(today, 1),
+      lifecycleStatus: 'active',
+      paymentMode: 'Cash / Counter',
+      utr: '',
+      amountPaid: 1199,
+      payments: [{ date: addDaysISO(today, -29), amount: 1199, mode: 'Cash / Counter', note: 'Counter fee' }],
+      lastReminderDate: '',
+      reminderCount: 0,
+      notes: 'Expires tomorrow',
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: 'demo-4',
+      regId: `VL-${y}-1019`,
+      name: 'Neha Singh',
+      phone: '9871234504',
+      email: 'neha.singh@example.com',
+      course: 'UPSC Aspirant',
+      shift: 'Evening (2 PM – 10 PM)',
+      planId: 'monthly',
+      planName: 'Monthly (1 Month)',
+      planPrice: 1199,
+      seatNumber: 'S-11',
+      lockerRequired: false,
+      startDate: addDaysISO(today, -34),
+      expiryDate: addDaysISO(today, -4),
+      lifecycleStatus: 'active',
+      paymentMode: 'QR / UPI',
+      utr: '431100229988',
+      amountPaid: 1199,
+      payments: [{ date: addDaysISO(today, -34), amount: 1199, mode: 'QR / UPI', note: 'Monthly fee' }],
+      lastReminderDate: '',
+      reminderCount: 1,
+      notes: 'Fee overdue by 4 days',
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: 'demo-5',
+      regId: `VL-${y}-1045`,
+      name: 'Karan Mehta',
+      phone: '9871234505',
+      email: 'karan.mehta@example.com',
+      course: 'CA / Medical / Other',
+      shift: '24×7 Full Access',
+      planId: 'halfyearly',
+      planName: '6 Months Plan',
+      planPrice: 4999,
+      seatNumber: 'S-15',
+      lockerRequired: true,
+      startDate: addDaysISO(today, -14),
+      expiryDate: addDaysISO(today, 166),
+      lifecycleStatus: 'active',
+      paymentMode: 'QR / UPI',
+      utr: '434400998877',
+      amountPaid: 4999,
+      payments: [{ date: addDaysISO(today, -14), amount: 4999, mode: 'QR / UPI', note: '6 Months plan' }],
+      lastReminderDate: '',
+      reminderCount: 0,
+      notes: 'Paid full 6 months upfront',
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: 'demo-6',
+      regId: `VL-${y}-1052`,
+      name: 'Ankit Yadav',
+      phone: '9871234506',
+      email: 'ankit.yadav@example.com',
+      course: 'SSC / Banking',
+      shift: 'Morning (6 AM – 2 PM)',
+      planId: 'quarterly',
+      planName: '3 Months Plan',
+      planPrice: 2699,
+      seatNumber: 'S-19',
+      lockerRequired: false,
+      startDate: today,
+      expiryDate: addDaysISO(today, 90),
+      lifecycleStatus: 'pending',
+      paymentMode: 'QR / UPI',
+      utr: '435512349876',
+      amountPaid: 2699,
+      payments: [],
+      lastReminderDate: '',
+      reminderCount: 0,
+      notes: 'Online registration waiting verification',
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: 'demo-7',
+      regId: `VL-${y}-1055`,
+      name: 'Simran Kaur',
+      phone: '9871234507',
+      email: 'simran.kaur@example.com',
+      course: 'College Student',
+      shift: 'Evening (2 PM – 10 PM)',
+      planId: 'monthly',
+      planName: 'Monthly (1 Month)',
+      planPrice: 1199,
+      seatNumber: 'S-22',
+      lockerRequired: false,
+      startDate: today,
+      expiryDate: addDaysISO(today, 30),
+      lifecycleStatus: 'pending',
+      paymentMode: 'Pay at Library Counter',
+      utr: '',
+      amountPaid: 0,
+      payments: [],
+      lastReminderDate: '',
+      reminderCount: 0,
+      notes: 'Will pay at counter on arrival',
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: 'demo-8',
+      regId: `VL-${y}-0982`,
+      name: 'Vikram Rawat',
+      phone: '9871234508',
+      email: 'vikram.rawat@example.com',
+      course: 'Working Professional',
+      shift: 'Night (10 PM – 6 AM)',
+      planId: 'monthly',
+      planName: 'Monthly (1 Month)',
+      planPrice: 1199,
+      seatNumber: '',
+      previousSeat: 'S-09',
+      lockerRequired: false,
+      startDate: addDaysISO(today, -65),
+      expiryDate: addDaysISO(today, -35),
+      leftDate: addDaysISO(today, -32),
+      lifecycleStatus: 'left',
+      paymentMode: 'Cash / Counter',
+      utr: '',
+      amountPaid: 1199,
+      payments: [{ date: addDaysISO(today, -65), amount: 1199, mode: 'Cash / Counter', note: 'Previous month' }],
+      lastReminderDate: '',
+      reminderCount: 0,
+      notes: 'Completed exam, vacated seat S-09',
+      createdAt: new Date().toISOString(),
+    },
+  ];
+}
+
+function ensureLocalInitialized() {
+  if (typeof window === 'undefined' || isFirebaseConfigured()) return;
+  try {
+    if (!window.localStorage.getItem(STORAGE_INIT_KEY)) {
+      window.localStorage.setItem(STORAGE_STUDENTS_KEY, JSON.stringify(buildDemoSeedStudents()));
+      window.localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(DEFAULT_LIBRARY_SETTINGS));
+      window.localStorage.setItem(STORAGE_INIT_KEY, '1');
+    }
+  } catch {
+    // Ignore private-mode storage errors
+  }
+}
+
+function readLocalStudents() {
+  if (typeof window === 'undefined') return [];
+  ensureLocalInitialized();
+  try {
+    const raw = window.localStorage.getItem(STORAGE_STUDENTS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalStudents(students) {
+  if (typeof window === 'undefined') return;
+  window.localStorage.setItem(STORAGE_STUDENTS_KEY, JSON.stringify(students));
+  window.dispatchEvent(new CustomEvent(LOCAL_EVENT_NAME));
+}
+
+function readLocalSettings() {
+  if (typeof window === 'undefined') return DEFAULT_LIBRARY_SETTINGS;
+  ensureLocalInitialized();
+  try {
+    const raw = window.localStorage.getItem(STORAGE_SETTINGS_KEY);
+    return mergeSettings(raw ? JSON.parse(raw) : DEFAULT_LIBRARY_SETTINGS);
+  } catch {
+    return DEFAULT_LIBRARY_SETTINGS;
+  }
+}
+
+function writeLocalSettings(settings) {
+  if (typeof window === 'undefined') return;
+  window.localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(mergeSettings(settings)));
+  window.dispatchEvent(new CustomEvent(LOCAL_EVENT_NAME));
+}
+
+function generateId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `stu-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+}
+
+function generateRegId() {
+  const year = getTodayISO().slice(0, 4);
+  const rand = Math.floor(1000 + Math.random() * 9000);
+  return `VL-${year}-${rand}`;
+}
+
+let firestoreReady = false;
+
+function buildSnapshot(
+  students,
+  settings,
+  mode,
+  loading = false,
+  error = '',
+  cloudSetupNeeded = false
+) {
+  const mergedSettings = mergeSettings(settings);
+  const enriched = students.map((s) => enrichStudent(s, mergedSettings));
+  const metrics = computeDashboardMetrics(enriched, mergedSettings);
+  return {
+    students: enriched,
+    settings: mergedSettings,
+    metrics,
+    mode,
+    loading,
+    error,
+    cloudSetupNeeded,
+  };
+}
+
+// ── Subscription ──────────────────────────────────────────────────────────────
+
+export function subscribeLibraryStore(listener) {
+  if (typeof window === 'undefined') {
+    return () => {};
+  }
+
+  const emitLocalSnapshot = (cloudSetupNeeded = false) => {
+    const snap = buildSnapshot(
+      readLocalStudents(),
+      readLocalSettings(),
+      'local',
+      false,
+      '',
+      cloudSetupNeeded
+    );
+    listener(snap);
+  };
+
+  if (!isFirebaseConfigured()) {
+    queueMicrotask(() => emitLocalSnapshot(false));
+    const onLocal = () => emitLocalSnapshot(false);
+    const onStorage = (e) => {
+      if (!e.key || e.key === STORAGE_STUDENTS_KEY || e.key === STORAGE_SETTINGS_KEY) {
+        emitLocalSnapshot(false);
+      }
+    };
+    window.addEventListener(LOCAL_EVENT_NAME, onLocal);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(LOCAL_EVENT_NAME, onLocal);
+      window.removeEventListener('storage', onStorage);
+    };
+  }
+
+  let active = true;
+  let unsubStudents = null;
+  let unsubSettings = null;
+  let latestStudents = [];
+  let latestSettings = DEFAULT_LIBRARY_SETTINGS;
+
+  queueMicrotask(() => {
+    if (active) {
+      listener(
+        buildSnapshot(
+          readLocalStudents(),
+          readLocalSettings(),
+          firestoreReady ? 'firebase' : 'local',
+          !firestoreReady,
+          '',
+          false
+        )
+      );
+    }
+  });
+
+  const setupTimer = setTimeout(() => {
+    if (active && !firestoreReady) {
+      emitLocalSnapshot(true);
+    }
+  }, 3500);
+
+  const onLocalWhileFallback = () => {
+    if (active && !firestoreReady) {
+      emitLocalSnapshot(true);
+    }
+  };
+  window.addEventListener(LOCAL_EVENT_NAME, onLocalWhileFallback);
+
+  getFirebaseServices()
+    .then((services) => {
+      if (!active || !services) return;
+      const { db, firestoreModule } = services;
+      const { collection, doc, onSnapshot, query, orderBy } = firestoreModule;
+
+      const studentsQuery = query(
+        collection(db, 'library_students'),
+        orderBy('createdAt', 'desc')
+      );
+
+      unsubStudents = onSnapshot(
+        studentsQuery,
+        (snap) => {
+          if (!active) return;
+          firestoreReady = true;
+          clearTimeout(setupTimer);
+          latestStudents = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          listener(buildSnapshot(latestStudents, latestSettings, 'firebase', false, '', false));
+        },
+        () => {
+          if (!active) return;
+          firestoreReady = false;
+          clearTimeout(setupTimer);
+          emitLocalSnapshot(true);
+        }
+      );
+
+      unsubSettings = onSnapshot(
+        doc(db, 'library_config', 'settings'),
+        (docSnap) => {
+          if (!active) return;
+          latestSettings = docSnap.exists()
+            ? mergeSettings(docSnap.data())
+            : DEFAULT_LIBRARY_SETTINGS;
+          if (firestoreReady) {
+            listener(buildSnapshot(latestStudents, latestSettings, 'firebase', false, '', false));
+          }
+        },
+        () => {
+          if (!active) return;
+          if (!firestoreReady) {
+            emitLocalSnapshot(true);
+          }
+        }
+      );
+    })
+    .catch(() => {
+      if (!active) return;
+      firestoreReady = false;
+      clearTimeout(setupTimer);
+      emitLocalSnapshot(true);
+    });
+
+  return () => {
+    active = false;
+    clearTimeout(setupTimer);
+    window.removeEventListener(LOCAL_EVENT_NAME, onLocalWhileFallback);
+    if (unsubStudents) unsubStudents();
+    if (unsubSettings) unsubSettings();
+  };
+}
+
+// ── Internal Data Writers ─────────────────────────────────────────────────────
+
+async function getCurrentSettings() {
+  if (!isFirebaseConfigured() || !firestoreReady) return readLocalSettings();
+  const services = await getFirebaseServices();
+  if (!services) return DEFAULT_LIBRARY_SETTINGS;
+  const { db, firestoreModule } = services;
+  const snap = await firestoreModule.getDoc(firestoreModule.doc(db, 'library_config', 'settings'));
+  return snap.exists() ? mergeSettings(snap.data()) : DEFAULT_LIBRARY_SETTINGS;
+}
+
+async function getStudentById(studentId) {
+  if (!isFirebaseConfigured() || !firestoreReady) {
+    return readLocalStudents().find((s) => s.id === studentId) || null;
+  }
+  const services = await getFirebaseServices();
+  if (!services) return null;
+  const { db, firestoreModule } = services;
+  const snap = await firestoreModule.getDoc(firestoreModule.doc(db, 'library_students', studentId));
+  return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+}
+
+async function saveStudentRecord(student) {
+  if (!isFirebaseConfigured() || !firestoreReady) {
+    const list = readLocalStudents();
+    const idx = list.findIndex((s) => s.id === student.id);
+    if (idx >= 0) {
+      list[idx] = student;
+    } else {
+      list.unshift(student);
+    }
+    writeLocalStudents(list);
+    return student;
+  }
+
+  const services = await getFirebaseServices();
+  const { db, firestoreModule } = services;
+  const { doc, setDoc } = firestoreModule;
+  const { id, ...payload } = student;
+  await setDoc(doc(db, 'library_students', id), payload, { merge: true });
+  return student;
+}
+
+// ── CRUD Operations ───────────────────────────────────────────────────────────
+
+export async function submitStudentRegistration(formData) {
+  const settings = await getCurrentSettings();
+  const plan = findPlan(settings, formData.planId);
+  const startDate = formData.startDate || getTodayISO();
+  const expiryDate = addDaysISO(startDate, plan.durationDays);
+
+  const discount = Math.max(0, Math.min(100, Math.round(Number(formData.couponDiscount) || 0)));
+  const finalPrice = Math.max(1, plan.price - discount);
+  const effectiveMode =
+    formData.paymentMode ||
+    (settings.enableQrPaymentStep ? 'Pay at Library Counter' : 'Pay at Library Counter');
+  const amountPaid = effectiveMode === 'Paid via QR / UPI' ? finalPrice : 0;
+
+  const student = {
+    id: generateId(),
+    regId: generateRegId(),
+    name: String(formData.name || '').trim(),
+    phone: String(formData.phone || '').replace(/\D/g, '').slice(-10),
+    email: String(formData.email || '').trim(),
+    course: formData.course || 'UPSC Aspirant',
+    shift: formData.shift || '24×7 Full Access',
+    planId: plan.id,
+    planName: plan.name,
+    basePlanPrice: plan.price,
+    couponCode: discount > 0 ? String(formData.couponCode || '').trim() : '',
+    couponDiscount: discount,
+    planPrice: finalPrice,
+    seatNumber: formData.seatNumber || '',
+    lockerRequired: Boolean(formData.lockerRequired),
+    startDate,
+    expiryDate,
+    lifecycleStatus: 'pending',
+    paymentMode: effectiveMode,
+    utr: String(formData.utr || '').trim(),
+    amountPaid,
+    payments: [],
+    lastReminderDate: '',
+    reminderCount: 0,
+    notes: String(formData.notes || '').trim(),
+    createdAt: new Date().toISOString(),
+  };
+
+  await saveStudentRecord(student);
+  return enrichStudent(student, settings);
+}
+
+export async function createWalkInStudent(formData) {
+  const settings = await getCurrentSettings();
+  const plan = findPlan(settings, formData.planId);
+  const startDate = formData.startDate || getTodayISO();
+  const expiryDate = formData.expiryDate || addDaysISO(startDate, plan.durationDays);
+  const effectivePrice = Number(formData.customFee) > 0 ? Number(formData.customFee) : plan.price;
+  const amountPaid =
+    formData.amountPaid !== undefined && formData.amountPaid !== ''
+      ? Number(formData.amountPaid)
+      : effectivePrice;
+
+  const payments =
+    amountPaid > 0
+      ? [
+          {
+            date: startDate,
+            amount: amountPaid,
+            mode: formData.paymentMode || 'Cash / Counter',
+            note: `${plan.name} admission`,
+          },
+        ]
+      : [];
+
+  const student = {
+    id: generateId(),
+    regId: generateRegId(),
+    name: String(formData.name || '').trim(),
+    phone: String(formData.phone || '').replace(/\D/g, '').slice(-10),
+    email: String(formData.email || '').trim(),
+    course: formData.course || 'UPSC Aspirant',
+    shift: formData.shift || '24×7 Full Access',
+    planId: plan.id,
+    planName: plan.name,
+    planPrice: effectivePrice,
+    seatNumber: formData.seatNumber || '',
+    lockerRequired: Boolean(formData.lockerRequired),
+    startDate,
+    expiryDate,
+    lifecycleStatus: 'active',
+    paymentMode: formData.paymentMode || 'Cash / Counter',
+    utr: String(formData.utr || '').trim(),
+    amountPaid,
+    payments,
+    lastReminderDate: '',
+    reminderCount: 0,
+    notes: String(formData.notes || '').trim(),
+    createdAt: new Date().toISOString(),
+  };
+
+  await saveStudentRecord(student);
+  return enrichStudent(student, settings);
+}
+
+export async function approveStudentRegistration(
+  studentId,
+  { seatNumber, customFee, amountPaid, startDate, paymentMode, utr } = {}
+) {
+  const existing = await getStudentById(studentId);
+  if (!existing) throw new Error('Student record not found');
+
+  const settings = await getCurrentSettings();
+  const plan = findPlan(settings, existing.planId);
+  const effectiveStart = startDate || existing.startDate || getTodayISO();
+  const effectiveExpiry = addDaysISO(effectiveStart, plan.durationDays);
+  const effectivePrice =
+    Number(customFee) > 0 ? Number(customFee) : Number(existing.planPrice || plan.price);
+  const paidNum = Number(amountPaid ?? existing.amountPaid ?? effectivePrice) || 0;
+  const effectiveMode = paymentMode || existing.paymentMode || 'QR / UPI';
+
+  const payments = Array.isArray(existing.payments) ? [...existing.payments] : [];
+  if (paidNum > 0) {
+    payments.push({
+      date: getTodayISO(),
+      amount: paidNum,
+      mode: effectiveMode,
+      note: `${plan.name} verified & activated${utr ? ` (UTR: ${utr})` : ''}`,
+    });
+  }
+
+  const updated = {
+    ...existing,
+    seatNumber: seatNumber !== undefined ? seatNumber : existing.seatNumber,
+    planPrice: effectivePrice,
+    startDate: effectiveStart,
+    expiryDate: effectiveExpiry,
+    lifecycleStatus: 'active',
+    paymentMode: effectiveMode,
+    utr: utr !== undefined ? utr : existing.utr,
+    amountPaid: paidNum,
+    payments,
+  };
+
+  await saveStudentRecord(updated);
+  return enrichStudent(updated, settings);
+}
+
+export async function renewStudentSubscription(
+  studentId,
+  { planId, customFee, amountPaid, paymentMode = 'QR / UPI', note = '' } = {}
+) {
+  const existing = await getStudentById(studentId);
+  if (!existing) throw new Error('Student record not found');
+
+  const settings = await getCurrentSettings();
+  const plan = findPlan(settings, planId || existing.planId);
+  const today = getTodayISO();
+  const remaining = diffDaysISO(existing.expiryDate, today);
+
+  // If subscription still has remaining days, extend cleanly from current expiryDate; otherwise start fresh from today
+  const baseDate = remaining > 0 ? existing.expiryDate : today;
+  const newExpiryDate = addDaysISO(baseDate, plan.durationDays);
+  const effectivePrice =
+    Number(customFee) > 0
+      ? Number(customFee)
+      : existing.planId === plan.id && Number(existing.planPrice) > 0
+        ? Number(existing.planPrice)
+        : plan.price;
+  const paidNum =
+    amountPaid !== undefined && amountPaid !== '' ? Number(amountPaid) : effectivePrice;
+
+  const payments = Array.isArray(existing.payments) ? [...existing.payments] : [];
+  if (paidNum > 0) {
+    payments.push({
+      date: today,
+      amount: paidNum,
+      mode: paymentMode,
+      note: note || `${plan.name} renewal`,
+    });
+  }
+
+  const updated = {
+    ...existing,
+    planId: plan.id,
+    planName: plan.name,
+    planPrice: effectivePrice,
+    expiryDate: newExpiryDate,
+    lifecycleStatus: 'active',
+    paymentMode,
+    amountPaid: paidNum,
+    pendingRenewalUtr: '',
+    pendingRenewalPlanId: '',
+    payments,
+  };
+
+  await saveStudentRecord(updated);
+  return enrichStudent(updated, settings);
+}
+
+export async function markStudentAsLeft(studentId, note = '') {
+  const existing = await getStudentById(studentId);
+  if (!existing) throw new Error('Student record not found');
+
+  const updated = {
+    ...existing,
+    previousSeat: existing.seatNumber || existing.previousSeat || '',
+    seatNumber: '',
+    leftDate: getTodayISO(),
+    lifecycleStatus: 'left',
+    notes: note ? `${existing.notes ? `${existing.notes} | ` : ''}${note}` : existing.notes,
+  };
+
+  await saveStudentRecord(updated);
+  return updated;
+}
+
+export async function rejoinLibraryStudent(
+  studentId,
+  { seatNumber = '', planId, amountPaid, paymentMode = 'Cash / Counter' } = {}
+) {
+  const existing = await getStudentById(studentId);
+  if (!existing) throw new Error('Student record not found');
+
+  const settings = await getCurrentSettings();
+  const plan = findPlan(settings, planId || existing.planId);
+  const today = getTodayISO();
+  const newExpiry = addDaysISO(today, plan.durationDays);
+  const paidNum =
+    amountPaid !== undefined && amountPaid !== '' ? Number(amountPaid) : plan.price;
+
+  const payments = Array.isArray(existing.payments) ? [...existing.payments] : [];
+  if (paidNum > 0) {
+    payments.push({
+      date: today,
+      amount: paidNum,
+      mode: paymentMode,
+      note: `Rejoined (${plan.name})`,
+    });
+  }
+
+  const updated = {
+    ...existing,
+    seatNumber: seatNumber || existing.previousSeat || '',
+    planId: plan.id,
+    planName: plan.name,
+    planPrice: plan.price,
+    startDate: today,
+    expiryDate: newExpiry,
+    leftDate: '',
+    lifecycleStatus: 'active',
+    paymentMode,
+    amountPaid: paidNum,
+    payments,
+  };
+
+  await saveStudentRecord(updated);
+  return enrichStudent(updated, settings);
+}
+
+export async function updateStudentDetails(studentId, patch) {
+  const existing = await getStudentById(studentId);
+  if (!existing) throw new Error('Student record not found');
+
+  const updated = {
+    ...existing,
+    ...patch,
+    planPrice:
+      patch.planPrice !== undefined && Number(patch.planPrice) > 0
+        ? Number(patch.planPrice)
+        : existing.planPrice,
+    phone:
+      patch.phone !== undefined
+        ? String(patch.phone).replace(/\D/g, '').slice(-10)
+        : existing.phone,
+  };
+
+  await saveStudentRecord(updated);
+  return updated;
+}
+
+export async function removeStudentRecord(studentId) {
+  if (!isFirebaseConfigured() || !firestoreReady) {
+    const filtered = readLocalStudents().filter((s) => s.id !== studentId);
+    writeLocalStudents(filtered);
+    return;
+  }
+
+  const services = await getFirebaseServices();
+  const { db, firestoreModule } = services;
+  await firestoreModule.deleteDoc(firestoreModule.doc(db, 'library_students', studentId));
+}
+
+export async function recordReminderSent(studentId, channel = 'whatsapp') {
+  const existing = await getStudentById(studentId);
+  if (!existing) return null;
+
+  const updated = {
+    ...existing,
+    lastReminderDate: getTodayISO(),
+    lastReminderChannel: channel,
+    reminderCount: (Number(existing.reminderCount) || 0) + 1,
+  };
+
+  await saveStudentRecord(updated);
+  return updated;
+}
+
+export async function updateLibrarySettings(patch) {
+  const current = await getCurrentSettings();
+  const next = mergeSettings({ ...current, ...patch });
+
+  if (!isFirebaseConfigured() || !firestoreReady) {
+    writeLocalSettings(next);
+    return next;
+  }
+
+  const services = await getFirebaseServices();
+  const { db, firestoreModule } = services;
+  await firestoreModule.setDoc(
+    firestoreModule.doc(db, 'library_config', 'settings'),
+    next,
+    { merge: true }
+  );
+  return next;
+}
+
+export async function resetDemoData() {
+  if (!isFirebaseConfigured() || !firestoreReady) {
+    writeLocalStudents([]);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(STORAGE_INIT_KEY, '1');
+    }
+    return;
+  }
+
+  const services = await getFirebaseServices();
+  const { db, firestoreModule } = services;
+  const snap = await firestoreModule.getDocs(
+    firestoreModule.collection(db, 'library_students')
+  );
+  await Promise.all(snap.docs.map((d) => firestoreModule.deleteDoc(d.ref)));
+}
+
+// ── Dynamic UPI QR & Reminder Helpers ─────────────────────────────────────────
+
+export function buildDynamicUpiUri({
+  upiId,
+  payeeName = 'Vidya Library',
+  amount,
+  note = 'Vidya Library Fee',
+}) {
+  const cleanUpi = String(upiId || '').trim();
+  const numAmount = Number(amount);
+  if (!cleanUpi || !(numAmount > 0)) return '';
+  const cleanName = String(payeeName || 'Vidya Library').trim() || 'Vidya Library';
+  const cleanNote = String(note || 'Vidya Library Fee').trim().slice(0, 60);
+  return `upi://pay?pa=${encodeURIComponent(cleanUpi)}&pn=${encodeURIComponent(
+    cleanName
+  )}&am=${numAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(cleanNote)}`;
+}
+
+export function buildDynamicQrImageUrl({ upiId, payeeName, amount, note }) {
+  const upiUri = buildDynamicUpiUri({ upiId, payeeName, amount, note });
+  if (!upiUri) return '';
+  return `https://api.qrserver.com/v1/create-qr-code/?size=420x420&margin=12&data=${encodeURIComponent(
+    upiUri
+  )}`;
+}
+
+export function resolveStudentQrImage(
+  studentOrInfo,
+  settings = DEFAULT_LIBRARY_SETTINGS,
+  overrideAmount
+) {
+  const merged = mergeSettings(settings);
+  const amount = Number(overrideAmount ?? studentOrInfo?.planPrice) || 0;
+  const note = `${studentOrInfo?.regId || 'Library'} ${studentOrInfo?.name || ''}`.trim();
+
+  if (merged.upiId && amount > 0) {
+    const upiUri = buildDynamicUpiUri({
+      upiId: merged.upiId,
+      payeeName: merged.upiPayeeName,
+      amount,
+      note,
+    });
+    const qrUrl = buildDynamicQrImageUrl({
+      upiId: merged.upiId,
+      payeeName: merged.upiPayeeName,
+      amount,
+      note,
+    });
+    return {
+      type: 'dynamic',
+      qrUrl,
+      upiUri,
+      upiId: merged.upiId,
+      payeeName: merged.upiPayeeName,
+      amount,
+    };
+  }
+
+  if (merged.qrCodeDataUrl) {
+    return {
+      type: 'static',
+      qrUrl: merged.qrCodeDataUrl,
+      upiUri: '',
+      upiId: merged.upiId,
+      payeeName: merged.upiPayeeName,
+      amount,
+    };
+  }
+
+  return {
+    type: 'none',
+    qrUrl: '',
+    upiUri: '',
+    upiId: merged.upiId,
+    payeeName: merged.upiPayeeName,
+    amount,
+  };
+}
+
+export function buildRenewalPaymentLink(student, settings = DEFAULT_LIBRARY_SETTINGS) {
+  const merged = mergeSettings(settings);
+  const configuredBase = String(merged.renewalBaseUrl || '').trim().replace(/\/+$/, '');
+  const fallbackBase =
+    typeof window !== 'undefined' && window.location?.origin
+      ? `${window.location.origin}/library-register`
+      : 'https://vidyagroups.com/library-register';
+  const baseUrl = configuredBase || fallbackBase;
+  const regId = student?.regId ? `?renew=${encodeURIComponent(student.regId)}` : '';
+  return `${baseUrl}${regId}`;
+}
+
+export function buildReminderMessage(student, settings = DEFAULT_LIBRARY_SETTINGS) {
+  const merged = mergeSettings(settings);
+  const template = merged.reminderTemplate || DEFAULT_LIBRARY_SETTINGS.reminderTemplate;
+  const expiryFormatted = student.formattedExpiryDate || formatDateDisplay(student.expiryDate);
+  const paymentLink = buildRenewalPaymentLink(student, merged);
+
+  return template
+    .replaceAll('{name}', student.name || 'Student')
+    .replaceAll('{plan}', student.planName || 'Library')
+    .replaceAll('{seat}', student.seatNumber || 'Counter')
+    .replaceAll('{expiryDate}', expiryFormatted)
+    .replaceAll('{daysNote}', student.daysNote || '')
+    .replaceAll('{amount}', String(student.planPrice || '1199'))
+    .replaceAll('{paymentLink}', paymentLink);
+}
+
+export function formatWhatsAppPhone(rawPhone) {
+  const digits = String(rawPhone || '').replace(/\D/g, '');
+  if (!digits) return '';
+  return digits.length === 10 ? `91${digits}` : digits;
+}
+
+export function buildWhatsAppUrl(student, settings = DEFAULT_LIBRARY_SETTINGS) {
+  const fullPhone = formatWhatsAppPhone(student.phone);
+  const text = encodeURIComponent(buildReminderMessage(student, settings));
+  return `https://wa.me/${fullPhone}?text=${text}`;
+}
+
+export async function sendSmartWhatsAppReminder(student, settings = DEFAULT_LIBRARY_SETTINGS) {
+  const merged = mergeSettings(settings);
+  const fullPhone = formatWhatsAppPhone(student.phone);
+  if (!fullPhone || fullPhone.length < 10) {
+    throw new Error('Student mobile number is missing or invalid.');
+  }
+
+  const message = buildReminderMessage(student, merged);
+  const paymentLink = buildRenewalPaymentLink(student, merged);
+  const expiryFormatted = student.formattedExpiryDate || formatDateDisplay(student.expiryDate);
+  const qrInfo = resolveStudentQrImage(student, merged);
+  const isTest = student.id === 'test';
+
+  if (
+    merged.whatsappAutoMode === 'meta_cloud_api' &&
+    merged.whatsappPhoneNumberId &&
+    merged.whatsappAccessToken
+  ) {
+    const endpoint = `https://graph.facebook.com/v20.0/${encodeURIComponent(
+      merged.whatsappPhoneNumberId.trim()
+    )}/messages`;
+
+    const payload = merged.whatsappTemplateName?.trim()
+      ? {
+          messaging_product: 'whatsapp',
+          to: fullPhone,
+          type: 'template',
+          template: {
+            name: merged.whatsappTemplateName.trim(),
+            language: { code: 'en' },
+            components: [
+              {
+                type: 'body',
+                parameters: [
+                  { type: 'text', text: String(student.name || 'Student') },
+                  { type: 'text', text: String(student.planName || 'Library') },
+                  { type: 'text', text: String(student.seatNumber || 'Counter') },
+                  { type: 'text', text: String(expiryFormatted) },
+                  { type: 'text', text: String(student.planPrice || '1199') },
+                  { type: 'text', text: String(paymentLink) },
+                ],
+              },
+            ],
+          },
+        }
+      : qrInfo.type === 'dynamic' && qrInfo.qrUrl
+        ? {
+            messaging_product: 'whatsapp',
+            to: fullPhone,
+            type: 'image',
+            image: { link: qrInfo.qrUrl, caption: message },
+          }
+        : {
+            messaging_product: 'whatsapp',
+            to: fullPhone,
+            type: 'text',
+            text: { preview_url: true, body: message },
+          };
+
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${merged.whatsappAccessToken.trim()}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`Meta WhatsApp API error (${res.status}): ${errText}`);
+    }
+
+    if (!isTest) {
+      await recordReminderSent(student.id, 'whatsapp-api');
+    }
+    return { mode: 'api', ok: true };
+  }
+
+  if (merged.whatsappAutoMode === 'webhook_api' && merged.whatsappWebhookUrl) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (merged.whatsappAccessToken?.trim()) {
+      headers.Authorization = `Bearer ${merged.whatsappAccessToken.trim()}`;
+    }
+
+    const res = await fetch(merged.whatsappWebhookUrl.trim(), {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        accountName: merged.whatsappAccountName || 'Vidya Library',
+        to: fullPhone,
+        name: student.name || 'Student',
+        regId: student.regId || '',
+        seat: student.seatNumber || 'Counter',
+        plan: student.planName || 'Library',
+        amount: student.planPrice || 1199,
+        expiryDate: expiryFormatted,
+        paymentLink,
+        qrImageUrl: qrInfo.qrUrl,
+        upiUri: qrInfo.upiUri,
+        message,
+      }),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`Webhook API error (${res.status}): ${errText}`);
+    }
+
+    if (!isTest) {
+      await recordReminderSent(student.id, 'whatsapp-webhook');
+    }
+    return { mode: 'webhook', ok: true };
+  }
+
+  if (typeof window !== 'undefined') {
+    window.open(buildWhatsAppUrl(student, merged), '_blank', 'noopener,noreferrer');
+  }
+  if (!isTest) {
+    await recordReminderSent(student.id, 'whatsapp');
+  }
+  return { mode: 'link', ok: true };
+}
+
+export function buildEmailMailtoUrl(student, settings = DEFAULT_LIBRARY_SETTINGS) {
+  const subject = encodeURIComponent(
+    `Vidya Library Membership Reminder (${student.regId || 'Renewal'})`
+  );
+  const body = encodeURIComponent(buildReminderMessage(student, settings));
+  return `mailto:${student.email || ''}?subject=${subject}&body=${body}`;
+}
+
+export function exportStudentsToCSV(students) {
+  if (typeof window === 'undefined') return;
+  const headers = [
+    'Reg ID',
+    'Name',
+    'Phone',
+    'Email',
+    'Course',
+    'Shift',
+    'Plan',
+    'Fee (INR)',
+    'Seat',
+    'Start Date',
+    'Expiry Date',
+    'Status',
+    'Days Note',
+    'Total Paid (INR)',
+    'UTR / Ref',
+  ];
+
+  const escapeCSV = (val) => {
+    const str = String(val ?? '');
+    if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+      return `"${str.replaceAll('"', '""')}"`;
+    }
+    return str;
+  };
+
+  const rows = students.map((s) => [
+    s.regId,
+    s.name,
+    s.phone,
+    s.email,
+    s.course,
+    s.shift,
+    s.planName,
+    s.planPrice,
+    s.seatNumber || s.previousSeat || 'Unassigned',
+    s.startDate,
+    s.expiryDate,
+    s.computedStatus,
+    s.daysNote,
+    s.totalPaid,
+    s.utr || '',
+  ]);
+
+  const csvContent = [headers, ...rows]
+    .map((row) => row.map(escapeCSV).join(','))
+    .join('\n');
+
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `vidya-library-students-${getTodayISO()}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+// ── Firebase Auth Helpers (for Admin Dashboard) ───────────────────────────────
+
+export async function signInLibraryAdmin(email, password) {
+  const services = await getFirebaseServices();
+  if (!services) {
+    throw new Error('Firebase is not configured');
+  }
+  const { auth, authModule } = services;
+  return authModule.signInWithEmailAndPassword(auth, email, password);
+}
+
+export async function signOutLibraryAdmin() {
+  if (!isFirebaseConfigured()) return;
+  const services = await getFirebaseServices();
+  if (!services) return;
+  await services.authModule.signOut(services.auth);
+}
+
+export function subscribeLibraryAuth(callback) {
+  if (typeof window === 'undefined' || !isFirebaseConfigured()) {
+    queueMicrotask(() => callback(null));
+    return () => {};
+  }
+
+  let active = true;
+  let unsub = null;
+
+  getFirebaseServices()
+    .then((services) => {
+      if (!active || !services) return;
+      unsub = services.authModule.onAuthStateChanged(services.auth, (user) => {
+        if (active) callback(user);
+      });
+    })
+    .catch(() => {
+      if (active) callback(null);
+    });
+
+  return () => {
+    active = false;
+    if (unsub) unsub();
+  };
+}

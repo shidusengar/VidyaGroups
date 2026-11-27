@@ -5,12 +5,14 @@ import Navbar        from './components/Navbar';
 import Footer        from './components/Footer';
 import WhatsAppFloat from './components/WhatsAppFloat';
 
-import Home    from './pages/Home';
-import Solar   from './pages/Solar';
-import Hostel  from './pages/Hostel';
-import Mess    from './pages/Mess';
-import Library from './pages/Library';
-import Contact from './pages/Contact';
+import Home            from './pages/Home';
+import Solar           from './pages/Solar';
+import Hostel          from './pages/Hostel';
+import Mess            from './pages/Mess';
+import Library         from './pages/Library';
+import LibraryRegister from './pages/LibraryRegister';
+import LibraryAdmin    from './pages/LibraryAdmin';
+import Contact         from './pages/Contact';
 
 export function Layout() {
   return (
@@ -33,6 +35,8 @@ export const routes = [
       { path: 'hostel', element: <Hostel /> },
       { path: 'mess', element: <Mess /> },
       { path: 'library', element: <Library /> },
+      { path: 'library-register', element: <LibraryRegister /> },
+      { path: 'library-admin', element: <LibraryAdmin /> },
       { path: 'contact', element: <Contact /> },
 
       // SEO Landing Pages

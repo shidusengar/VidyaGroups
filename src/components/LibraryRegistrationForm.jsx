@@ -1,0 +1,974 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  Armchair,
+  ArrowLeft,
+  ArrowRight,
+  Calendar,
+  CheckCircle2,
+  ClipboardCheck,
+  MessageCircle,
+  Printer,
+  QrCode,
+  RefreshCw,
+  Sparkles,
+  UserPlus,
+} from 'lucide-react';
+import {
+  DEFAULT_LIBRARY_SETTINGS,
+  addDaysISO,
+  findPlan,
+  formatDateDisplay,
+  getSeatLabels,
+  getTodayISO,
+  resolveStudentQrImage,
+  submitStudentRegistration,
+  subscribeLibraryStore,
+  updateStudentDetails,
+} from '../services/libraryStore';
+import '../styles/library-lms.css';
+
+const COUPON_STORAGE_KEY = 'vidya_online_coupon_v1';
+
+const COURSE_OPTIONS = [
+  'UPSC Aspirant',
+  'SSC / Banking',
+  'College Student',
+  'CA / Medical / Other',
+  'Working Professional',
+];
+
+const SHIFT_OPTIONS = [
+  '24×7 Full Access',
+  'Morning (6 AM – 2 PM)',
+  'Evening (2 PM – 10 PM)',
+  'Night (10 PM – 6 AM)',
+];
+
+export default function LibraryRegistrationForm({
+  preselectedPlanId = 'quarterly',
+  compact = false,
+}) {
+  const [storeState, setStoreState] = useState({
+    students: [],
+    settings: DEFAULT_LIBRARY_SETTINGS,
+    metrics: { occupiedSeats: {}, availableSeatsCount: 50 },
+    mode: 'local',
+    loading: false,
+  });
+
+  const [renewRegId] = useState(() =>
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('renew') || ''
+      : ''
+  );
+  const [renewalDismissed, setRenewalDismissed] = useState(false);
+  const [renewalPlanOverride, setRenewalPlanOverride] = useState('');
+  const [renewalUtr, setRenewalUtr] = useState('');
+  const [renewalBusy, setRenewalBusy] = useState(false);
+  const [renewalSubmitted, setRenewalSubmitted] = useState(false);
+
+  useEffect(() => {
+    const unsubscribe = subscribeLibraryStore((snap) => {
+      setStoreState(snap);
+    });
+    return unsubscribe;
+  }, []);
+
+  const { students, settings, metrics } = storeState;
+  const matchedRenewStudent = useMemo(() => {
+    if (!renewRegId || !Array.isArray(students)) return null;
+    const target = renewRegId.trim().toLowerCase();
+    return students.find((s) => String(s.regId || '').toLowerCase() === target) || null;
+  }, [renewRegId, students]);
+  const initialPlan = findPlan(settings, preselectedPlanId);
+
+  const [step, setStep] = useState(1);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [showSeatGrid, setShowSeatGrid] = useState(!compact);
+  const [submittedPass, setSubmittedPass] = useState(null);
+  const [appliedCoupon, setAppliedCoupon] = useState(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const saved = window.sessionStorage.getItem(COUPON_STORAGE_KEY);
+      if (!saved) return null;
+      const parsed = JSON.parse(saved);
+      return parsed?.discount >= 50 && parsed?.discount <= 100 ? parsed : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const [form, setForm] = useState({
+    name: '',
+    phone: '',
+    email: '',
+    course: COURSE_OPTIONS[0],
+    shift: SHIFT_OPTIONS[0],
+    planId: initialPlan.id,
+    startDate: getTodayISO(),
+    seatNumber: '',
+    lockerRequired: false,
+    notes: '',
+    paymentMode: 'Paid via QR / UPI',
+    utr: '',
+  });
+
+  const activePlan = findPlan(settings, form.planId);
+  const couponDiscount = appliedCoupon?.discount || 0;
+  const finalPayable = Math.max(1, activePlan.price - couponDiscount);
+  const validTillISO = addDaysISO(form.startDate || getTodayISO(), activePlan.durationDays);
+  const seatLabels = getSeatLabels(settings.totalSeats);
+  const occupiedSeats = metrics?.occupiedSeats || {};
+
+  const updateField = (field, value) => {
+    setError('');
+    setForm((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const handlePlanChange = (nextPlanId) => {
+    const nextPlan = findPlan(settings, nextPlanId);
+    setError('');
+    setForm((prev) => ({
+      ...prev,
+      planId: nextPlan.id,
+    }));
+  };
+
+  const handleApplyOnlineCoupon = () => {
+    if (appliedCoupon) return;
+    const discount = Math.floor(50 + Math.random() * 51);
+    const coupon = { code: `VIDYA${discount}`, discount };
+    setAppliedCoupon(coupon);
+    if (typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.setItem(COUPON_STORAGE_KEY, JSON.stringify(coupon));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  };
+
+  const validateStep1 = () => {
+    if (!form.name.trim()) {
+      setError('Please enter your full name.');
+      return false;
+    }
+    const digits = form.phone.replace(/\D/g, '');
+    if (digits.length < 10) {
+      setError('Please enter a valid 10-digit mobile number.');
+      return false;
+    }
+    if (form.seatNumber && occupiedSeats[form.seatNumber]) {
+      setError(`Seat ${form.seatNumber} is already reserved. Please pick another seat or Auto-Assign.`);
+      return false;
+    }
+    return true;
+  };
+
+  const completeRegistration = async (overridePaymentMode) => {
+    setSubmitting(true);
+    setError('');
+    try {
+      const effectiveMode =
+        overridePaymentMode ||
+        (settings.enableQrPaymentStep ? form.paymentMode : 'Pay at Library Counter');
+      const created = await submitStudentRegistration({
+        ...form,
+        paymentMode: effectiveMode,
+        couponCode: appliedCoupon?.code || '',
+        couponDiscount: appliedCoupon?.discount || 0,
+      });
+      if (typeof window !== 'undefined') {
+        try {
+          window.sessionStorage.removeItem(COUPON_STORAGE_KEY);
+        } catch {
+          // Ignore storage errors
+        }
+      }
+      setAppliedCoupon(null);
+      setSubmittedPass(created);
+      setStep(3);
+    } catch (err) {
+      setError(err?.message || 'Unable to save registration. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleStep1Submit = async (e) => {
+    e.preventDefault();
+    if (!validateStep1()) return;
+
+    if (settings.enableQrPaymentStep) {
+      setStep(2);
+    } else {
+      await completeRegistration('Pay at Library Counter');
+    }
+  };
+
+  const handleStep2Submit = async (e) => {
+    e.preventDefault();
+    await completeRegistration();
+  };
+
+  const resetForm = () => {
+    const defaultPlan = findPlan(settings, preselectedPlanId);
+    setSubmittedPass(null);
+    setStep(1);
+    setError('');
+    setForm({
+      name: '',
+      phone: '',
+      email: '',
+      course: COURSE_OPTIONS[0],
+      shift: SHIFT_OPTIONS[0],
+      planId: defaultPlan.id,
+      startDate: getTodayISO(),
+      seatNumber: '',
+      lockerRequired: false,
+      notes: '',
+      paymentMode: 'Paid via QR / UPI',
+      utr: '',
+    });
+  };
+
+  const buildOwnerWhatsAppLink = (pass) => {
+    const ownerPhone = String(settings.whatsappNumber || '919999893075').replace(/\D/g, '');
+    const msg = [
+      `Hello Vidya Library, I just submitted my online registration:`,
+      `Reg ID: ${pass.regId}`,
+      `Name: ${pass.name}`,
+      `Phone: ${pass.phone}`,
+      `Plan: ${pass.planName} (₹${pass.planPrice})${pass.couponDiscount ? ` [Coupon ${pass.couponCode}: -₹${pass.couponDiscount}]` : ''}`,
+      `Seat: ${pass.seatNumber || 'Auto-Assign at Counter'}`,
+      `Valid: ${pass.formattedStartDate} to ${pass.formattedExpiryDate}`,
+      `Payment: ${pass.paymentMode}${pass.amountPaid ? ` (₹${pass.amountPaid})` : ''}${pass.utr ? ` | UTR: ${pass.utr}` : ''}`,
+    ].join('\n');
+    return `https://wa.me/${ownerPhone}?text=${encodeURIComponent(msg)}`;
+  };
+
+  const activeRenewalPlan = matchedRenewStudent
+    ? findPlan(settings, renewalPlanOverride || matchedRenewStudent.planId)
+    : activePlan;
+  const renewalPayable = matchedRenewStudent
+    ? !renewalPlanOverride && Number(matchedRenewStudent.planPrice) > 0
+      ? Number(matchedRenewStudent.planPrice)
+      : activeRenewalPlan.price
+    : activePlan.price;
+  const renewalQrInfo = matchedRenewStudent
+    ? resolveStudentQrImage(matchedRenewStudent, settings, renewalPayable)
+    : { type: 'none', qrUrl: '', upiUri: '', amount: 0 };
+  const registrationQrInfo = resolveStudentQrImage(
+    { name: form.name || 'Student', regId: 'NEW-REG' },
+    settings,
+    finalPayable
+  );
+
+  const handleRenewalSubmit = async (e) => {
+    e.preventDefault();
+    if (!matchedRenewStudent) return;
+    setRenewalBusy(true);
+    setError('');
+    try {
+      const utrText = renewalUtr.trim() || 'Paid via QR Link';
+      await updateStudentDetails(matchedRenewStudent.id, {
+        pendingRenewalUtr: utrText,
+        pendingRenewalPlanId: activeRenewalPlan.id,
+        notes: `${matchedRenewStudent.notes ? `${matchedRenewStudent.notes} | ` : ''}Renewal UTR: ${utrText} (${activeRenewalPlan.name} ₹${renewalPayable})`,
+      });
+      setRenewalSubmitted(true);
+      const ownerPhone = String(settings.whatsappNumber || '919999893075').replace(/\D/g, '');
+      const waMsg = [
+        `Hello Vidya Library, I have paid my membership renewal fee:`,
+        `Reg ID: ${matchedRenewStudent.regId}`,
+        `Name: ${matchedRenewStudent.name}`,
+        `Seat: ${matchedRenewStudent.seatNumber || 'Counter'}`,
+        `Plan: ${activeRenewalPlan.name} (₹${renewalPayable})`,
+        `UTR / Ref: ${utrText}`,
+      ].join('\n');
+      if (typeof window !== 'undefined') {
+        window.open(`https://wa.me/${ownerPhone}?text=${encodeURIComponent(waMsg)}`, '_blank', 'noopener,noreferrer');
+      }
+    } catch (err) {
+      setError(err?.message || 'Unable to submit renewal proof.');
+    } finally {
+      setRenewalBusy(false);
+    }
+  };
+
+  if (matchedRenewStudent && !renewalDismissed) {
+    return (
+      <div className="lms-card">
+        <div className="lms-card-header">
+          <div>
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                fontSize: 11,
+                fontWeight: 700,
+                color: 'var(--library-color)',
+                textTransform: 'uppercase',
+                letterSpacing: '0.06em',
+              }}
+            >
+              <RefreshCw size={14} /> Quick Membership Renewal
+            </span>
+            <h3
+              style={{
+                fontFamily: "'Playfair Display', serif",
+                fontSize: compact ? 20 : 24,
+                color: 'var(--text-dark)',
+                marginTop: 4,
+              }}
+            >
+              Renewing Seat for {matchedRenewStudent.name}
+            </h3>
+            <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+              {matchedRenewStudent.regId} · Seat {matchedRenewStudent.seatNumber || 'Counter'} · Expires{' '}
+              <strong>{matchedRenewStudent.formattedExpiryDate}</strong> ({matchedRenewStudent.daysNote})
+            </p>
+          </div>
+          <button
+            type="button"
+            className="lms-btn lms-btn-outline lms-btn-sm"
+            onClick={() => setRenewalDismissed(true)}
+          >
+            New Registration Instead
+          </button>
+        </div>
+
+        {error && <div className="lms-error">{error}</div>}
+
+        {renewalSubmitted ? (
+          <div className="lms-pass-card">
+            <h4 style={{ fontFamily: "'Playfair Display', serif", fontSize: 20, marginBottom: 6 }}>
+              Renewal Proof Submitted!
+            </h4>
+            <p style={{ fontSize: 13, color: 'var(--text-mid)', marginBottom: 14 }}>
+              Your UTR reference has been attached to <strong>{matchedRenewStudent.regId}</strong>. Vidya Library admin will verify and extend your seat validity shortly.
+            </p>
+            <button
+              type="button"
+              className="lms-btn lms-btn-outline"
+              onClick={() => setRenewalDismissed(true)}
+            >
+              Done
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={handleRenewalSubmit}>
+            <div className="lms-field" style={{ marginBottom: 14 }}>
+              <label>Select Renewal Plan</label>
+              <select
+                value={activeRenewalPlan.id}
+                onChange={(e) => setRenewalPlanOverride(e.target.value)}
+              >
+                {settings.plans.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} — ₹{p.price} ({p.durationDays} days)
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="lms-qr-box">
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  background: 'var(--white)',
+                  border: '1px solid var(--border)',
+                  padding: '5px 12px',
+                  borderRadius: 999,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  marginBottom: 12,
+                }}
+              >
+                <QrCode size={15} color="var(--library-color)" /> Payable Renewal Fee: ₹{renewalPayable}
+              </div>
+
+              {renewalQrInfo.qrUrl ? (
+                <>
+                  <img
+                    src={renewalQrInfo.qrUrl}
+                    alt="Vidya Library Payment QR Code"
+                    className="lms-qr-img"
+                  />
+                  <p style={{ fontSize: 13, fontWeight: 600 }}>
+                    Scan &amp; pay exact amount <strong>₹{renewalPayable}</strong> via GPay / PhonePe / Paytm
+                  </p>
+                  {renewalQrInfo.upiId && (
+                    <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                      UPI ID: <strong>{renewalQrInfo.upiId}</strong> ({renewalQrInfo.payeeName})
+                    </p>
+                  )}
+                  {renewalQrInfo.upiUri && (
+                    <div style={{ marginTop: 10 }}>
+                      <a href={renewalQrInfo.upiUri} className="lms-btn lms-btn-primary lms-btn-sm">
+                        Pay ₹{renewalPayable} in UPI App ↗
+                      </a>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                  Pay ₹{renewalPayable} via QR / Cash at Vidya Library Reception Desk.
+                </p>
+              )}
+            </div>
+
+            <div className="lms-field" style={{ marginBottom: 16 }}>
+              <label>12-Digit UTR / Transaction Reference Number</label>
+              <input
+                type="text"
+                placeholder="Enter UTR after UPI payment (or leave blank if paying at counter)"
+                value={renewalUtr}
+                onChange={(e) => setRenewalUtr(e.target.value)}
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="lms-btn lms-btn-green"
+              style={{ width: '100%' }}
+              disabled={renewalBusy}
+            >
+              <MessageCircle size={16} />
+              {renewalBusy ? 'Submitting...' : 'Submit Renewal Proof & Notify on WhatsApp'}
+            </button>
+          </form>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="lms-card">
+      <div className="lms-card-header">
+        <div>
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              fontSize: 11,
+              fontWeight: 700,
+              color: 'var(--library-color)',
+              textTransform: 'uppercase',
+              letterSpacing: '0.06em',
+            }}
+          >
+            <UserPlus size={14} /> Online Seat Registration
+          </span>
+          <h3
+            style={{
+              fontFamily: "'Playfair Display', serif",
+              fontSize: compact ? 20 : 24,
+              color: 'var(--text-dark)',
+              marginTop: 4,
+            }}
+          >
+            Register &amp; Reserve Your Study Seat
+          </h3>
+        </div>
+        <span className="lms-badge lms-badge-active">
+          <Armchair size={13} /> {metrics?.availableSeatsCount ?? settings.totalSeats} Seats Available
+        </span>
+      </div>
+
+      {/* Step Indicator */}
+      <div className="lms-step-pills lms-no-print">
+        <span className={`lms-step-pill ${step === 1 ? 'active' : step > 1 ? 'done' : ''}`}>
+          1. Student &amp; Seat
+        </span>
+        {settings.enableQrPaymentStep && (
+          <span className={`lms-step-pill ${step === 2 ? 'active' : step > 2 ? 'done' : ''}`}>
+            2. QR / Fee Payment
+          </span>
+        )}
+        <span className={`lms-step-pill ${step === 3 ? 'active' : ''}`}>
+          {settings.enableQrPaymentStep ? '3. Registration Pass' : '2. Registration Pass'}
+        </span>
+      </div>
+
+      {error && <div className="lms-error">{error}</div>}
+
+      {/* ── Step 1: Student & Seat Details ── */}
+      {step === 1 && (
+        <form onSubmit={handleStep1Submit}>
+          <div className="lms-form-grid">
+            <div className="lms-field">
+              <label>Full Name *</label>
+              <input
+                type="text"
+                placeholder="Enter student full name"
+                value={form.name}
+                onChange={(e) => updateField('name', e.target.value)}
+                required
+              />
+            </div>
+
+            <div className="lms-field">
+              <label>Mobile / WhatsApp Number *</label>
+              <input
+                type="tel"
+                placeholder="10-digit mobile number"
+                value={form.phone}
+                onChange={(e) => updateField('phone', e.target.value)}
+                required
+              />
+            </div>
+
+            <div className="lms-field">
+              <label>Email Address (for Auto Expiry Reminders)</label>
+              <input
+                type="email"
+                placeholder="student@example.com"
+                value={form.email}
+                onChange={(e) => updateField('email', e.target.value)}
+              />
+            </div>
+
+            <div className="lms-field">
+              <label>Exam / Course</label>
+              <select
+                value={form.course}
+                onChange={(e) => updateField('course', e.target.value)}
+              >
+                {COURSE_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="lms-field">
+              <label>Preferred Shift</label>
+              <select
+                value={form.shift}
+                onChange={(e) => updateField('shift', e.target.value)}
+              >
+                {SHIFT_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="lms-field">
+              <label>Membership Plan</label>
+              <select
+                value={form.planId}
+                onChange={(e) => handlePlanChange(e.target.value)}
+              >
+                {settings.plans.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} — ₹{p.price} ({p.durationDays} days)
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="lms-field">
+              <label>Joining Date</label>
+              <input
+                type="date"
+                value={form.startDate}
+                onChange={(e) => updateField('startDate', e.target.value)}
+              />
+            </div>
+
+            <div className="lms-field">
+              <label>Seat Preference</label>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input
+                  type="text"
+                  readOnly
+                  value={form.seatNumber || 'Auto-Assign at Counter'}
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => setShowSeatGrid((s) => !s)}
+                />
+                <button
+                  type="button"
+                  className="lms-btn lms-btn-outline lms-btn-sm"
+                  onClick={() => setShowSeatGrid((s) => !s)}
+                >
+                  {showSeatGrid ? 'Hide Seats' : 'Pick Seat'}
+                </button>
+              </div>
+            </div>
+
+            {showSeatGrid && (
+              <div className="lms-form-full lms-seat-picker-wrap">
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-mid)' }}>
+                    Select an available seat (crossed seats are already occupied):
+                  </span>
+                  <button
+                    type="button"
+                    className={`lms-seat-chip ${form.seatNumber === '' ? 'selected' : ''}`}
+                    style={{ padding: '4px 10px' }}
+                    onClick={() => updateField('seatNumber', '')}
+                  >
+                    Auto-Assign at Counter
+                  </button>
+                </div>
+                <div className="lms-seat-picker-grid">
+                  {seatLabels.map((seat) => {
+                    const taken = Boolean(occupiedSeats[seat]);
+                    const selected = form.seatNumber === seat;
+                    return (
+                      <button
+                        key={seat}
+                        type="button"
+                        disabled={taken}
+                        className={`lms-seat-chip ${taken ? 'taken' : ''} ${selected ? 'selected' : ''}`}
+                        onClick={() => updateField('seatNumber', seat)}
+                        title={taken ? `Occupied (${occupiedSeats[seat].computedStatus})` : `Select ${seat}`}
+                      >
+                        {seat}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="lms-form-full" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <input
+                id="lms-locker-check"
+                type="checkbox"
+                checked={form.lockerRequired}
+                onChange={(e) => updateField('lockerRequired', e.target.checked)}
+                style={{ width: 16, height: 16, accentColor: 'var(--library-color)' }}
+              />
+              <label htmlFor="lms-locker-check" style={{ fontSize: 13, color: 'var(--text-mid)', cursor: 'pointer' }}>
+                Need dedicated book locker facility (nominal extra charge at counter)
+              </label>
+            </div>
+          </div>
+
+          {/* Online Registration Instant Coupon (₹50–₹100) */}
+          <div
+            style={{
+              marginTop: 14,
+              padding: '12px 14px',
+              borderRadius: 10,
+              border: appliedCoupon ? '1.5px solid #4ade80' : '1.5px dashed #dc2626',
+              background: appliedCoupon ? '#f0fdf4' : '#fff5f5',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div>
+              {appliedCoupon ? (
+                <>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#166534', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Sparkles size={15} /> Coupon {appliedCoupon.code} Applied — You saved ₹{appliedCoupon.discount}!
+                  </div>
+                  <div style={{ fontSize: 12, color: '#15803d', marginTop: 2 }}>
+                    Plan ₹{activePlan.price} − Coupon ₹{appliedCoupon.discount} = <strong>Final Payable ₹{finalPayable}</strong>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#991b1b', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Sparkles size={15} /> Online Registration Offer: Instant ₹50–₹100 Off!
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                    Tap to unlock your random online registration coupon code right now.
+                  </div>
+                </>
+              )}
+            </div>
+            {!appliedCoupon && (
+              <button
+                type="button"
+                className="lms-btn lms-btn-green lms-btn-sm"
+                onClick={handleApplyOnlineCoupon}
+              >
+                <Sparkles size={14} /> Apply Instant Coupon
+              </button>
+            )}
+          </div>
+
+          <div className="lms-validity-banner">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Calendar size={18} color="var(--library-color)" />
+              <span style={{ fontSize: 13, color: 'var(--text-dark)' }}>
+                <strong>Final Payable:</strong> ₹{finalPayable}
+                {couponDiscount > 0 && (
+                  <span style={{ textDecoration: 'line-through', color: 'var(--text-muted)', marginLeft: 6, fontSize: 12 }}>
+                    ₹{activePlan.price}
+                  </span>
+                )}{' '}
+                &nbsp;·&nbsp; <strong>Valid Till:</strong> {formatDateDisplay(validTillISO)}
+              </span>
+            </div>
+            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+              Auto reminder {settings.reminderDaysBefore} days before expiry
+            </span>
+          </div>
+
+          <div style={{ marginTop: 18, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              {compact && (
+                <Link to="/library-register" style={{ color: 'var(--library-color)', fontWeight: 600 }}>
+                  Open full-page registration ↗
+                </Link>
+              )}
+            </span>
+            <button
+              type="submit"
+              className="lms-btn lms-btn-primary"
+              disabled={submitting}
+            >
+              {settings.enableQrPaymentStep ? (
+                <>
+                  Continue to Payment / QR <ArrowRight size={16} />
+                </>
+              ) : (
+                <>
+                  {submitting ? 'Submitting...' : 'Complete Registration'} <CheckCircle2 size={16} />
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* ── Step 2: QR Code & Payment Verification ── */}
+      {step === 2 && (
+        <form onSubmit={handleStep2Submit}>
+          <div className="lms-qr-box">
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                background: 'var(--white)',
+                border: '1px solid var(--border)',
+                padding: '5px 12px',
+                borderRadius: 999,
+                fontSize: 12,
+                fontWeight: 700,
+                color: 'var(--text-dark)',
+                marginBottom: 12,
+              }}
+            >
+              <QrCode size={15} color="var(--library-color)" /> Final Payable: ₹{finalPayable} ({activePlan.name}
+              {couponDiscount > 0 ? ` · Coupon -₹${couponDiscount}` : ''})
+            </div>
+
+            {registrationQrInfo.qrUrl ? (
+              <>
+                <img
+                  src={registrationQrInfo.qrUrl}
+                  alt="Vidya Library Payment QR Code"
+                  className="lms-qr-img"
+                />
+                <p style={{ fontSize: 13, color: 'var(--text-dark)', fontWeight: 600 }}>
+                  Scan this QR using GPay / PhonePe / Paytm — exact amount <strong>₹{finalPayable}</strong> is auto-filled
+                </p>
+                {registrationQrInfo.upiId && (
+                  <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                    UPI ID: <strong>{registrationQrInfo.upiId}</strong> ({registrationQrInfo.payeeName})
+                  </p>
+                )}
+                {registrationQrInfo.upiUri && (
+                  <div style={{ marginTop: 10 }}>
+                    <a href={registrationQrInfo.upiUri} className="lms-btn lms-btn-primary lms-btn-sm">
+                      Pay ₹{finalPayable} via UPI App ↗
+                    </a>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div style={{ padding: '12px 6px' }}>
+                <QrCode size={42} color="var(--library-color)" style={{ marginBottom: 8 }} />
+                <p style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-dark)' }}>
+                  Pay ₹{finalPayable} via QR / Cash at Library Reception Desk
+                </p>
+              </div>
+            )}
+          </div>
+
+          <div className="lms-form-grid">
+            <div className="lms-form-full" style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              {['Paid via QR / UPI', 'Will Pay at Library Counter'].map((mode) => (
+                <label
+                  key={mode}
+                  style={{
+                    flex: '1 1 200px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '10px 14px',
+                    borderRadius: 10,
+                    border:
+                      form.paymentMode === mode
+                        ? '2px solid var(--library-color)'
+                        : '1px solid var(--border)',
+                    background: form.paymentMode === mode ? 'var(--library-bg)' : 'var(--white)',
+                    cursor: 'pointer',
+                    fontSize: 13,
+                    fontWeight: 600,
+                  }}
+                >
+                  <input
+                    type="radio"
+                    name="paymentMode"
+                    checked={form.paymentMode === mode}
+                    onChange={() => updateField('paymentMode', mode)}
+                    style={{ accentColor: 'var(--library-color)' }}
+                  />
+                  {mode}
+                </label>
+              ))}
+            </div>
+
+            {form.paymentMode === 'Paid via QR / UPI' && (
+              <>
+                <div className="lms-field">
+                  <label>Locked Payable Amount (₹)</label>
+                  <input
+                    type="text"
+                    readOnly
+                    value={`₹${finalPayable}${couponDiscount > 0 ? ` (after ₹${couponDiscount} coupon)` : ''}`}
+                    style={{ background: '#f1f5f9', fontWeight: 700 }}
+                  />
+                </div>
+                <div className="lms-field">
+                  <label>12-Digit UTR / Transaction Ref No. (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 432819044112"
+                    value={form.utr}
+                    onChange={(e) => updateField('utr', e.target.value)}
+                  />
+                </div>
+              </>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginTop: 20, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="lms-btn lms-btn-outline"
+              onClick={() => setStep(1)}
+            >
+              <ArrowLeft size={16} /> Back
+            </button>
+            <button
+              type="submit"
+              className="lms-btn lms-btn-primary"
+              disabled={submitting}
+            >
+              {submitting ? 'Submitting...' : 'Submit Registration'} <CheckCircle2 size={16} />
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* ── Step 3: Registration Pass ── */}
+      {step === 3 && submittedPass && (
+        <div className="lms-pass-card">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Sparkles size={24} color="var(--library-color)" />
+              <div>
+                <h4 style={{ fontFamily: "'Playfair Display', serif", fontSize: 20, color: 'var(--text-dark)' }}>
+                  Registration Submitted Successfully!
+                </h4>
+                <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                  Show this pass at the Vidya Library desk for instant seat activation.
+                </p>
+              </div>
+            </div>
+            <span className="lms-badge lms-badge-pending">
+              <ClipboardCheck size={13} /> Pending Admin Verification
+            </span>
+          </div>
+
+          <div className="lms-pass-grid">
+            <div className="lms-pass-item">
+              <span>Registration ID</span>
+              <strong>{submittedPass.regId}</strong>
+            </div>
+            <div className="lms-pass-item">
+              <span>Student Name &amp; Phone</span>
+              <strong>{submittedPass.name} · {submittedPass.phone}</strong>
+            </div>
+            <div className="lms-pass-item">
+              <span>Selected Seat &amp; Shift</span>
+              <strong>{submittedPass.seatNumber || 'Auto-Assign at Counter'} · {submittedPass.shift}</strong>
+            </div>
+            <div className="lms-pass-item">
+              <span>Membership Plan</span>
+              <strong>
+                {submittedPass.planName} (₹{submittedPass.planPrice})
+                {submittedPass.couponDiscount ? ` · Coupon ${submittedPass.couponCode} (-₹${submittedPass.couponDiscount})` : ''}
+              </strong>
+            </div>
+            <div className="lms-pass-item">
+              <span>Start Date → Valid Till</span>
+              <strong>{submittedPass.formattedStartDate} → {submittedPass.formattedExpiryDate}</strong>
+            </div>
+            <div className="lms-pass-item">
+              <span>Payment Status</span>
+              <strong>
+                {submittedPass.paymentMode}
+                {submittedPass.amountPaid ? ` · ₹${submittedPass.amountPaid}` : ''}
+                {submittedPass.utr ? ` (UTR: ${submittedPass.utr})` : ''}
+              </strong>
+            </div>
+          </div>
+
+          <div className="lms-no-print" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
+            <a
+              href={buildOwnerWhatsAppLink(submittedPass)}
+              target="_blank"
+              rel="noreferrer"
+              className="lms-btn lms-btn-green"
+            >
+              <MessageCircle size={16} /> Send Confirmation on WhatsApp
+            </a>
+            <button
+              type="button"
+              className="lms-btn lms-btn-outline"
+              onClick={() => typeof window !== 'undefined' && window.print()}
+            >
+              <Printer size={16} /> Print / Save Pass
+            </button>
+            <button
+              type="button"
+              className="lms-btn lms-btn-outline"
+              onClick={resetForm}
+            >
+              New Registration
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
