@@ -6,7 +6,7 @@ const STORAGE_INIT_KEY = 'vidya_lms_initialized_v1';
 const LOCAL_EVENT_NAME = 'vidya-lms-change';
 
 export const DEFAULT_LIBRARY_SETTINGS = {
-  settingsVersion: 2,
+  settingsVersion: 3,
   totalSeats: 85,
   reminderDaysBefore: 3,
   enableQrPaymentStep: true,
@@ -20,7 +20,7 @@ export const DEFAULT_LIBRARY_SETTINGS = {
   whatsappAccessToken: '',
   whatsappTemplateName: '',
   whatsappWebhookUrl: '',
-  renewalBaseUrl: 'https://vidyagroups.com/library-register',
+  renewalBaseUrl: 'https://vidyagroups.in/library-register',
   adminPassword: 'Vidya@2026',
   plans: [
     { id: 'monthly', name: 'Monthly (1 Month)', durationDays: 30, price: 1199 },
@@ -96,7 +96,11 @@ export function mergeSettings(raw) {
   return {
     ...DEFAULT_LIBRARY_SETTINGS,
     ...safe,
-    settingsVersion: 2,
+    settingsVersion: 3,
+    renewalBaseUrl:
+      !safe.renewalBaseUrl || String(safe.renewalBaseUrl).includes('vidyagroups.com')
+        ? DEFAULT_LIBRARY_SETTINGS.renewalBaseUrl
+        : String(safe.renewalBaseUrl).trim(),
     upiId: safe.upiId?.trim() ? safe.upiId.trim() : DEFAULT_LIBRARY_SETTINGS.upiId,
     upiPayeeName: safe.upiPayeeName?.trim()
       ? safe.upiPayeeName.trim()
@@ -1134,7 +1138,7 @@ export function buildRenewalPaymentLink(student, settings = DEFAULT_LIBRARY_SETT
   const fallbackBase =
     typeof window !== 'undefined' && window.location?.origin
       ? `${window.location.origin}/library-register`
-      : 'https://vidyagroups.com/library-register';
+      : 'https://vidyagroups.in/library-register';
   const baseUrl = configuredBase || fallbackBase;
   const regId = student?.regId ? `?renew=${encodeURIComponent(student.regId)}` : '';
   return `${baseUrl}${regId}`;

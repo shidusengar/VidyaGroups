@@ -1104,7 +1104,7 @@ function ReminderSettingsCard({ settings, onSaved }) {
     settings.whatsappWebhookUrl || ''
   );
   const [renewalBaseUrl, setRenewalBaseUrl] = useState(
-    settings.renewalBaseUrl || 'https://vidyagroups.com/library-register'
+    settings.renewalBaseUrl || 'https://vidyagroups.in/library-register'
   );
   const [testPhone, setTestPhone] = useState('');
   const [testing, setTesting] = useState(false);
@@ -1312,7 +1312,7 @@ function ReminderSettingsCard({ settings, onSaved }) {
             type="url"
             value={renewalBaseUrl}
             onChange={(e) => setRenewalBaseUrl(e.target.value)}
-            placeholder="https://vidyagroups.com/library-register"
+            placeholder="https://vidyagroups.in/library-register"
           />
         </div>
 

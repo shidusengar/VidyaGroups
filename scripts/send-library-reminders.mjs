@@ -7,7 +7,7 @@
  * and sends it alongside the reminder via WhatsApp Cloud API / Webhook / Resend Email.
  */
 
-const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || '';
+const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || 'vidya-library01';
 const WHATSAPP_PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID || '';
 const WHATSAPP_ACCESS_TOKEN = process.env.WHATSAPP_ACCESS_TOKEN || '';
 const WHATSAPP_TEMPLATE_NAME = process.env.WHATSAPP_TEMPLATE_NAME || '';
@@ -211,7 +211,7 @@ async function main() {
   const today = getTodayIST();
   let reminderDays = 3;
   let template = DEFAULT_TEMPLATE;
-  let renewalBaseUrl = 'https://vidyagroups.com/library-register';
+  let renewalBaseUrl = 'https://vidyagroups.in/library-register';
   let upiId = ENV_UPI_ID || '9999893075@ptyes';
   let upiPayeeName = ENV_UPI_PAYEE || 'Vidya Library';
 
