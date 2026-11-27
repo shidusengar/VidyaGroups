@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_LIBRARY_SETTINGS,
+  LIBRARY_SHIFT_OPTIONS,
   addDaysISO,
   findPlan,
   formatDateDisplay,
@@ -68,12 +69,7 @@ const COURSE_OPTIONS = [
   'Working Professional',
 ];
 
-const SHIFT_OPTIONS = [
-  '24×7 Full Access',
-  'Morning (6 AM – 2 PM)',
-  'Evening (2 PM – 10 PM)',
-  'Night (10 PM – 6 AM)',
-];
+const SHIFT_OPTIONS = LIBRARY_SHIFT_OPTIONS;
 
 export default function LibraryRegistrationForm({
   preselectedPlanId = 'quarterly',
@@ -374,6 +370,7 @@ export default function LibraryRegistrationForm({
       `Phone: ${pass.phone}`,
       `Plan: ${pass.planName} (₹${pass.planPrice})${pass.couponDiscount ? ` [Coupon ${pass.couponCode}: -₹${pass.couponDiscount}]` : ''}`,
       `Seat: ${pass.seatNumber || 'Auto-Assign at Counter'}`,
+      `Shift: ${pass.shift || SHIFT_OPTIONS[0]}`,
       `Valid: ${pass.formattedStartDate} to ${pass.formattedExpiryDate}`,
       `Payment: ${pass.paymentMode}${pass.amountPaid ? ` (₹${pass.amountPaid})` : ''}${pass.utr ? ` | UTR: ${pass.utr}` : ''}`,
     ].join('\n');

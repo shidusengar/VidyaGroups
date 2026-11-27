@@ -5,6 +5,25 @@ const STORAGE_SETTINGS_KEY = 'vidya_lms_settings_v1';
 const STORAGE_INIT_KEY = 'vidya_lms_initialized_v1';
 const LOCAL_EVENT_NAME = 'vidya-lms-change';
 
+export const LIBRARY_SHIFT_OPTIONS = [
+  'Morning (12 Hr)',
+  'Night (12 Hr)',
+  'Full Day (24 Hr)',
+];
+
+const LEGACY_SHIFT_MAP = {
+  'Morning (6 AM – 2 PM)': 'Morning (12 Hr)',
+  'Evening (2 PM – 10 PM)': 'Morning (12 Hr)',
+  'Night (10 PM – 6 AM)': 'Night (12 Hr)',
+  '24×7 Full Access': 'Full Day (24 Hr)',
+};
+
+export function normalizeShiftLabel(rawShift) {
+  const trimmed = String(rawShift || '').trim();
+  if (!trimmed) return LIBRARY_SHIFT_OPTIONS[0];
+  return LEGACY_SHIFT_MAP[trimmed] || trimmed;
+}
+
 export const DEFAULT_LIBRARY_SETTINGS = {
   settingsVersion: 4,
   totalSeats: 85,
@@ -206,6 +225,7 @@ export function enrichStudent(student, settings = DEFAULT_LIBRARY_SETTINGS) {
 
   return {
     ...student,
+    shift: normalizeShiftLabel(student.shift),
     planObj,
     planName: student.planName || planObj.name,
     planPrice,
@@ -309,7 +329,7 @@ function buildDemoSeedStudents() {
       phone: '9871234501',
       email: 'aarav.sharma@example.com',
       course: 'UPSC Aspirant',
-      shift: '24×7 Full Access',
+      shift: 'Full Day (24 Hr)',
       planId: 'quarterly',
       planName: '3 Months Plan',
       planPrice: 2699,
@@ -334,7 +354,7 @@ function buildDemoSeedStudents() {
       phone: '9871234502',
       email: 'priya.verma@example.com',
       course: 'SSC / Banking',
-      shift: 'Morning (6 AM – 2 PM)',
+      shift: 'Morning (12 Hr)',
       planId: 'monthly',
       planName: 'Monthly (1 Month)',
       planPrice: 1199,
@@ -359,7 +379,7 @@ function buildDemoSeedStudents() {
       phone: '9871234503',
       email: 'rohan.chauhan@example.com',
       course: 'College Student',
-      shift: '24×7 Full Access',
+      shift: 'Full Day (24 Hr)',
       planId: 'monthly',
       planName: 'Monthly (1 Month)',
       planPrice: 1199,
@@ -384,7 +404,7 @@ function buildDemoSeedStudents() {
       phone: '9871234504',
       email: 'neha.singh@example.com',
       course: 'UPSC Aspirant',
-      shift: 'Evening (2 PM – 10 PM)',
+      shift: 'Morning (12 Hr)',
       planId: 'monthly',
       planName: 'Monthly (1 Month)',
       planPrice: 1199,
@@ -409,7 +429,7 @@ function buildDemoSeedStudents() {
       phone: '9871234505',
       email: 'karan.mehta@example.com',
       course: 'CA / Medical / Other',
-      shift: '24×7 Full Access',
+      shift: 'Full Day (24 Hr)',
       planId: 'halfyearly',
       planName: '6 Months Plan',
       planPrice: 4999,
@@ -434,7 +454,7 @@ function buildDemoSeedStudents() {
       phone: '9871234506',
       email: 'ankit.yadav@example.com',
       course: 'SSC / Banking',
-      shift: 'Morning (6 AM – 2 PM)',
+      shift: 'Morning (12 Hr)',
       planId: 'quarterly',
       planName: '3 Months Plan',
       planPrice: 2699,
@@ -459,7 +479,7 @@ function buildDemoSeedStudents() {
       phone: '9871234507',
       email: 'simran.kaur@example.com',
       course: 'College Student',
-      shift: 'Evening (2 PM – 10 PM)',
+      shift: 'Morning (12 Hr)',
       planId: 'monthly',
       planName: 'Monthly (1 Month)',
       planPrice: 1199,
@@ -484,7 +504,7 @@ function buildDemoSeedStudents() {
       phone: '9871234508',
       email: 'vikram.rawat@example.com',
       course: 'Working Professional',
-      shift: 'Night (10 PM – 6 AM)',
+      shift: 'Night (12 Hr)',
       planId: 'monthly',
       planName: 'Monthly (1 Month)',
       planPrice: 1199,
@@ -789,7 +809,7 @@ export async function submitStudentRegistration(formData) {
     phoneVerified: Boolean(formData.phoneVerified),
     email: String(formData.email || '').trim(),
     course: formData.course || 'UPSC Aspirant',
-    shift: formData.shift || '24×7 Full Access',
+    shift: normalizeShiftLabel(formData.shift),
     planId: plan.id,
     planName: plan.name,
     basePlanPrice: plan.price,
@@ -847,7 +867,7 @@ export async function createWalkInStudent(formData) {
     phone: String(formData.phone || '').replace(/\D/g, '').slice(-10),
     email: String(formData.email || '').trim(),
     course: formData.course || 'UPSC Aspirant',
-    shift: formData.shift || '24×7 Full Access',
+    shift: normalizeShiftLabel(formData.shift),
     planId: plan.id,
     planName: plan.name,
     planPrice: effectivePrice,

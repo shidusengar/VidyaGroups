@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_LIBRARY_SETTINGS,
+  LIBRARY_SHIFT_OPTIONS,
   addDaysISO,
   approveStudentRegistration,
   buildEmailMailtoUrl,
@@ -1802,7 +1803,7 @@ function StudentActionModal({
   const [phone, setPhone] = useState(st.phone || '');
   const [email, setEmail] = useState(st.email || '');
   const [course, setCourse] = useState(st.course || 'UPSC Aspirant');
-  const [shift, setShift] = useState(st.shift || '24×7 Full Access');
+  const [shift, setShift] = useState(st.shift || LIBRARY_SHIFT_OPTIONS[0]);
   const [planId, setPlanId] = useState(defaultPlan.id);
   const [seatNumber, setSeatNumber] = useState(
     modal.presetSeat || st.seatNumber || st.previousSeat || ''
@@ -2034,10 +2035,14 @@ function StudentActionModal({
                 <div className="lms-field">
                   <label>Shift</label>
                   <select value={shift} onChange={(e) => setShift(e.target.value)}>
-                    <option>24×7 Full Access</option>
-                    <option>Morning (6 AM – 2 PM)</option>
-                    <option>Evening (2 PM – 10 PM)</option>
-                    <option>Night (10 PM – 6 AM)</option>
+                    {LIBRARY_SHIFT_OPTIONS.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                    {shift && !LIBRARY_SHIFT_OPTIONS.includes(shift) && (
+                      <option value={shift}>{shift}</option>
+                    )}
                   </select>
                 </div>
               </>
