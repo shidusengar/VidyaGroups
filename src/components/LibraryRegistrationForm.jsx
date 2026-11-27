@@ -90,7 +90,6 @@ export default function LibraryRegistrationForm({
       : ''
   );
   const [renewalDismissed, setRenewalDismissed] = useState(false);
-  const [renewalPlanOverride, setRenewalPlanOverride] = useState('');
   const [renewalUtr, setRenewalUtr] = useState('');
   const [renewalScreenshot, setRenewalScreenshot] = useState('');
   const [renewalBusy, setRenewalBusy] = useState(false);
@@ -310,13 +309,11 @@ export default function LibraryRegistrationForm({
     return `https://wa.me/${ownerPhone}?text=${encodeURIComponent(msg)}`;
   };
 
-  const activeRenewalPlan = matchedRenewStudent
-    ? findPlan(settings, renewalPlanOverride || matchedRenewStudent.planId)
-    : activePlan;
+  const renewalPlanName = matchedRenewStudent
+    ? matchedRenewStudent.planName || activePlan.name
+    : activePlan.name;
   const renewalPayable = matchedRenewStudent
-    ? !renewalPlanOverride && Number(matchedRenewStudent.planPrice) > 0
-      ? Number(matchedRenewStudent.planPrice)
-      : activeRenewalPlan.price
+    ? Number(matchedRenewStudent.planPrice) || activePlan.price
     : activePlan.price;
   const renewalQrInfo = matchedRenewStudent
     ? resolveStudentQrImage(matchedRenewStudent, settings, renewalPayable)
@@ -347,8 +344,8 @@ export default function LibraryRegistrationForm({
       await updateStudentDetails(matchedRenewStudent.id, {
         pendingRenewalUtr: utrText,
         pendingRenewalScreenshot: renewalScreenshot,
-        pendingRenewalPlanId: activeRenewalPlan.id,
-        notes: `${matchedRenewStudent.notes ? `${matchedRenewStudent.notes} | ` : ''}Renewal UTR: ${utrText} (${activeRenewalPlan.name} ₹${renewalPayable})`,
+        pendingRenewalPlanId: matchedRenewStudent.planId || activePlan.id,
+        notes: `${matchedRenewStudent.notes ? `${matchedRenewStudent.notes} | ` : ''}Renewal UTR: ${utrText} (${renewalPlanName} ₹${renewalPayable})`,
       });
       setRenewalSubmitted(true);
       const ownerPhone = String(settings.whatsappNumber || '919999893075').replace(/\D/g, '');
@@ -357,7 +354,7 @@ export default function LibraryRegistrationForm({
         `Reg ID: ${matchedRenewStudent.regId}`,
         `Name: ${matchedRenewStudent.name}`,
         `Seat: ${matchedRenewStudent.seatNumber || 'Counter'}`,
-        `Plan: ${activeRenewalPlan.name} (₹${renewalPayable})`,
+        `Plan: ${renewalPlanName} (₹${renewalPayable})`,
         `UTR / Ref: ${utrText}`,
       ].join('\n');
       if (typeof window !== 'undefined') {
@@ -433,18 +430,27 @@ export default function LibraryRegistrationForm({
           </div>
         ) : (
           <form onSubmit={handleRenewalSubmit}>
-            <div className="lms-field" style={{ marginBottom: 14 }}>
-              <label>Select Renewal Plan</label>
-              <select
-                value={activeRenewalPlan.id}
-                onChange={(e) => setRenewalPlanOverride(e.target.value)}
-              >
-                {settings.plans.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} — ₹{p.price} ({p.durationDays} days)
-                  </option>
-                ))}
-              </select>
+            <div
+              style={{
+                background: 'var(--off-white)',
+                border: '1px solid var(--border)',
+                borderRadius: 10,
+                padding: '10px 14px',
+                marginBottom: 14,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 10,
+                flexWrap: 'wrap',
+                fontSize: 13,
+              }}
+            >
+              <span>
+                <strong>Plan:</strong> {renewalPlanName}
+              </span>
+              <span>
+                <strong>Your Renewal Fee:</strong> ₹{renewalPayable}
+              </span>
             </div>
 
             <div className="lms-qr-box">

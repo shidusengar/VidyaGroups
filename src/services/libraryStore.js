@@ -6,7 +6,7 @@ const STORAGE_INIT_KEY = 'vidya_lms_initialized_v1';
 const LOCAL_EVENT_NAME = 'vidya-lms-change';
 
 export const DEFAULT_LIBRARY_SETTINGS = {
-  settingsVersion: 3,
+  settingsVersion: 4,
   totalSeats: 85,
   reminderDaysBefore: 3,
   enableQrPaymentStep: true,
@@ -27,8 +27,25 @@ export const DEFAULT_LIBRARY_SETTINGS = {
     { id: 'quarterly', name: '3 Months Plan', durationDays: 90, price: 2699 },
     { id: 'halfyearly', name: '6 Months Plan', durationDays: 180, price: 4999 },
   ],
-  reminderTemplate:
-    'Hello {name}, gentle reminder from *Vidya Library*: your {plan} membership (Seat {seat}) expires on *{expiryDate}* ({daysNote}). Kindly renew ₹{amount} using our online QR link: {paymentLink} — Thank you, Vidya Library',
+  reminderTemplate: [
+    '*Vidya Library — Fee Renewal Reminder*',
+    '',
+    'Hello *{name}*,',
+    'Gentle reminder regarding your library membership:',
+    '',
+    '• *Seat No:* {seat}',
+    '• *Plan:* {plan}',
+    '• *Valid Till:* {expiryDate} ({daysNote})',
+    '• *Renewal Fee:* ₹{amount}',
+    '',
+    'Kindly pay *₹{amount}* on time to keep your dedicated seat reserved.',
+    '',
+    '*Pay Online via QR Code:*',
+    '{paymentLink}',
+    '',
+    'Thank you,',
+    '*Vidya Library*',
+  ].join('\n'),
 };
 
 // ── Date Helpers (Local Time YYYY-MM-DD) ──────────────────────────────────────
@@ -83,6 +100,9 @@ export function getSeatLabels(totalSeats = 50) {
 export function mergeSettings(raw) {
   const safe = raw && typeof raw === 'object' ? raw : {};
   const isOldVersion = Number(safe.settingsVersion || 1) < 2;
+  const wasOldTemplate =
+    Number(safe.settingsVersion || 1) < 4 &&
+    (!safe.reminderTemplate || !String(safe.reminderTemplate).includes('\n'));
   const plans =
     Array.isArray(safe.plans) && safe.plans.length > 0
       ? safe.plans.map((p, idx) => ({
@@ -96,7 +116,10 @@ export function mergeSettings(raw) {
   return {
     ...DEFAULT_LIBRARY_SETTINGS,
     ...safe,
-    settingsVersion: 3,
+    settingsVersion: 4,
+    reminderTemplate: wasOldTemplate
+      ? DEFAULT_LIBRARY_SETTINGS.reminderTemplate
+      : safe.reminderTemplate || DEFAULT_LIBRARY_SETTINGS.reminderTemplate,
     renewalBaseUrl:
       !safe.renewalBaseUrl || String(safe.renewalBaseUrl).includes('vidyagroups.com')
         ? DEFAULT_LIBRARY_SETTINGS.renewalBaseUrl

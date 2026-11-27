@@ -18,8 +18,25 @@ const SENDER_EMAIL = process.env.SENDER_EMAIL || 'Vidya Library <onboarding@rese
 const ENV_UPI_ID = process.env.UPI_ID || '';
 const ENV_UPI_PAYEE = process.env.UPI_PAYEE_NAME || '';
 
-const DEFAULT_TEMPLATE =
-  'Hello {name}, gentle reminder from *Vidya Library*: your {plan} membership (Seat {seat}) expires on *{expiryDate}* ({daysNote}). Kindly renew ₹{amount} using our online QR link: {paymentLink} — Thank you, Vidya Library';
+const DEFAULT_TEMPLATE = [
+  '*Vidya Library — Fee Renewal Reminder*',
+  '',
+  'Hello *{name}*,',
+  'Gentle reminder regarding your library membership:',
+  '',
+  '• *Seat No:* {seat}',
+  '• *Plan:* {plan}',
+  '• *Valid Till:* {expiryDate} ({daysNote})',
+  '• *Renewal Fee:* ₹{amount}',
+  '',
+  'Kindly pay *₹{amount}* on time to keep your dedicated seat reserved.',
+  '',
+  '*Pay Online via QR Code:*',
+  '{paymentLink}',
+  '',
+  'Thank you,',
+  '*Vidya Library*',
+].join('\n');
 
 function pad2(n) {
   return String(n).padStart(2, '0');

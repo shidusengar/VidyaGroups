@@ -1068,7 +1068,7 @@ export default function LibraryAdmin() {
                   )}
                 </div>
 
-                <ReminderSettingsCard settings={settings} onSaved={showToast} />
+                <ReminderSettingsCard students={students} settings={settings} onSaved={showToast} />
               </div>
             )}
 
@@ -1127,7 +1127,7 @@ export default function LibraryAdmin() {
 
 // ── Sub-Panels (Reminder Settings, Main Settings, Action Modal) ───────────────
 
-function ReminderSettingsCard({ settings, onSaved }) {
+function ReminderSettingsCard({ students = [], settings, onSaved }) {
   const [days, setDays] = useState(String(settings.reminderDaysBefore));
   const [template, setTemplate] = useState(settings.reminderTemplate);
   const [whatsappAccountName, setWhatsappAccountName] = useState(
@@ -1190,24 +1190,25 @@ function ReminderSettingsCard({ settings, onSaved }) {
     setTesting(true);
     try {
       const draft = buildDraftSettings();
-      const res = await sendSmartWhatsAppReminder(
-        {
-          id: 'test',
-          regId: 'VL-TEST-001',
-          name: 'Test Student',
-          phone: digits,
-          planName: 'Monthly (1 Month)',
-          planPrice: 1199,
-          seatNumber: 'S-01',
-          expiryDate: addDaysISO(getTodayISO(), 2),
-          daysNote: '2 days left',
-        },
-        draft
+      const matched = (students || []).find(
+        (s) => String(s.phone || '').slice(-10) === digits.slice(-10)
       );
+      const targetStudent = matched || {
+        id: 'test',
+        regId: 'VL-TEST-001',
+        name: 'Test Student',
+        phone: digits,
+        planName: settings.plans[0]?.name || 'Monthly (1 Month)',
+        planPrice: settings.plans[0]?.price || 1000,
+        seatNumber: 'S-01',
+        expiryDate: addDaysISO(getTodayISO(), 2),
+        daysNote: '2 days left',
+      };
+      const res = await sendSmartWhatsAppReminder(targetStudent, draft);
       onSaved(
         res.mode === 'link'
-          ? `Opened test WhatsApp reminder chat for ${digits}.`
-          : `Test WhatsApp reminder sent automatically to ${digits}!`
+          ? `Opened WhatsApp reminder (${targetStudent.name} · ₹${targetStudent.planPrice}) for ${digits}.`
+          : `Test WhatsApp reminder sent automatically (${targetStudent.name} · ₹${targetStudent.planPrice}) to ${digits}!`
       );
     } catch (err) {
       onSaved(`Test failed: ${err?.message || 'Check your WhatsApp API credentials.'}`);
@@ -1367,7 +1368,7 @@ function ReminderSettingsCard({ settings, onSaved }) {
             Reminder Message Template (Variables: {'{name}'}, {'{plan}'}, {'{seat}'}, {'{expiryDate}'}, {'{daysNote}'}, {'{amount}'}, {'{paymentLink}'})
           </label>
           <textarea
-            rows={4}
+            rows={9}
             value={template}
             onChange={(e) => setTemplate(e.target.value)}
           />
