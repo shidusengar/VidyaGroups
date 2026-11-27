@@ -565,8 +565,278 @@
   }
 }
 
+/* ── Vidya Library Student ID Card ───────────────────────────── */
+.lms-id-stage {
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+.lms-id-success-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin-bottom: 18px;
+}
+
+.lms-id-card {
+  background: #ffffff;
+  border: 2px solid #991b1b;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 18px 40px rgba(127, 29, 29, 0.16);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.lms-id-card-header {
+  background: linear-gradient(135deg, #7f1d1d 0%, #b91c1c 55%, #991b1b 100%);
+  border-bottom: 3px solid #f4a716;
+  padding: 14px 18px;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.lms-id-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.lms-id-header-meta {
+  text-align: right;
+}
+
+.lms-id-tag {
+  display: block;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #fde68a;
+}
+
+.lms-id-reg-pill {
+  margin-top: 4px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(253, 230, 138, 0.55);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  display: inline-block;
+}
+
+.lms-id-card-body {
+  display: grid;
+  grid-template-columns: 128px 1fr;
+  gap: 18px;
+  padding: 18px;
+  background: radial-gradient(circle at top right, #fff5f5 0%, #ffffff 55%);
+  align-items: start;
+}
+
+.lms-id-photo-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.lms-id-photo-box {
+  width: 110px;
+  height: 124px;
+  border-radius: 12px;
+  border: 2px solid #fecaca;
+  background: linear-gradient(160deg, #fee2e2 0%, #fffbeb 100%);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #991b1b;
+  box-shadow: inset 0 2px 6px rgba(153, 27, 27, 0.08);
+}
+
+.lms-id-photo-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.lms-id-initials {
+  font-family: 'Playfair Display', serif;
+  font-size: 32px;
+  font-weight: 900;
+  line-height: 1;
+  color: #991b1b;
+}
+
+.lms-id-photo-sub {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #b45309;
+  margin-top: 6px;
+}
+
+.lms-id-seat-badge {
+  width: 100%;
+  text-align: center;
+  background: #991b1b;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  padding: 5px 8px;
+  border-radius: 8px;
+}
+
+.lms-id-photo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #991b1b;
+  background: #fff5f5;
+  border: 1px dashed #fca5a5;
+  border-radius: 999px;
+  padding: 3px 9px;
+  cursor: pointer;
+}
+
+.lms-id-name {
+  font-family: 'Playfair Display', serif;
+  font-size: 21px;
+  font-weight: 900;
+  color: #0f172a;
+  line-height: 1.2;
+}
+
+.lms-id-course-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  margin-bottom: 12px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #991b1b;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+
+.lms-id-fields-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+}
+
+.lms-id-field {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 6px 9px;
+}
+
+.lms-id-field span {
+  display: block;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+}
+
+.lms-id-field strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #0f172a;
+  margin-top: 1px;
+  word-break: break-word;
+}
+
+.lms-id-card-footer {
+  background: #fffbeb;
+  border-top: 1px dashed #d97706;
+  padding: 12px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.lms-id-qr-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lms-id-qr {
+  width: 58px;
+  height: 58px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  padding: 3px;
+  display: block;
+}
+
+@media screen and (max-width: 480px) {
+  .lms-id-card-body {
+    grid-template-columns: 1fr;
+  }
+  .lms-id-photo-col {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  .lms-id-seat-badge {
+    width: auto;
+  }
+  .lms-id-fields-grid {
+    grid-template-columns: 1fr;
+  }
+  .lms-id-header-meta {
+    text-align: left;
+  }
+}
+
 @media print {
   nav, footer, .whatsapp-float, .lms-no-print {
     display: none !important;
+  }
+  body:has(.lms-id-card-print-area) * {
+    visibility: hidden;
+  }
+  body:has(.lms-id-card-print-area) .lms-id-card-print-area,
+  body:has(.lms-id-card-print-area) .lms-id-card-print-area * {
+    visibility: visible;
+  }
+  body:has(.lms-id-card-print-area) .lms-id-card-print-area {
+    position: fixed;
+    left: 50%;
+    top: 24px;
+    transform: translateX(-50%);
+    width: 560px;
+    max-width: 94vw;
   }
 }

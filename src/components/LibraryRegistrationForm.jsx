@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Calendar,
+  Camera,
   CheckCircle2,
   ClipboardCheck,
   MessageCircle,
@@ -15,6 +16,7 @@ import {
   Upload,
   UserPlus,
 } from 'lucide-react';
+import VidyaLogo from './Logo';
 import {
   DEFAULT_LIBRARY_SETTINGS,
   LIBRARY_SHIFT_OPTIONS,
@@ -31,6 +33,29 @@ import {
 import '../styles/library-lms.css';
 
 const COUPON_STORAGE_KEY = 'vidya_online_coupon_v2';
+
+function getStudentInitials(name) {
+  const parts = String(name || 'VL')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return 'VL';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function buildIdCardQrUrl(pass) {
+  const data = [
+    'VIDYA LIBRARY ID CARD',
+    `ID: ${pass.regId}`,
+    `Name: ${pass.name}`,
+    `Phone: +91 ${pass.phone}`,
+    `Seat: ${pass.seatNumber || 'Counter'}`,
+    `Shift: ${pass.shift}`,
+    `Valid Till: ${pass.formattedExpiryDate}`,
+  ].join(' | ');
+  return `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=${encodeURIComponent(data)}`;
+}
 
 function compressProofImage(file, maxDim = 550) {
   return new Promise((resolve, reject) => {
@@ -111,6 +136,7 @@ export default function LibraryRegistrationForm({
   const [error, setError] = useState('');
   const [showSeatGrid, setShowSeatGrid] = useState(!compact);
   const [submittedPass, setSubmittedPass] = useState(null);
+  const [idCardPhoto, setIdCardPhoto] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(() => {
     if (typeof window === 'undefined') return null;
     try {
@@ -268,9 +294,22 @@ export default function LibraryRegistrationForm({
     }
   };
 
+  const handleIdPhotoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError('');
+    try {
+      const compressed = await compressProofImage(file, 320);
+      setIdCardPhoto(compressed);
+    } catch (err) {
+      setError(err?.message || 'Could not load photo for ID card.');
+    }
+  };
+
   const resetForm = () => {
     const defaultPlan = findPlan(settings, preselectedPlanId);
     setSubmittedPass(null);
+    setIdCardPhoto('');
     setStep(1);
     setError('');
     setForm({
@@ -602,7 +641,7 @@ export default function LibraryRegistrationForm({
           </span>
         )}
         <span className={`lms-step-pill ${step === 3 ? 'active' : ''}`}>
-          {settings.enableQrPaymentStep ? '3. Registration Pass' : '2. Registration Pass'}
+          {settings.enableQrPaymentStep ? '3. Student ID Card' : '2. Student ID Card'}
         </span>
       </div>
 
@@ -1028,61 +1067,169 @@ export default function LibraryRegistrationForm({
         </form>
       )}
 
-      {/* ── Step 3: Registration Pass ── */}
+      {/* ── Step 3: Student ID Card ── */}
       {step === 3 && submittedPass && (
-        <div className="lms-pass-card">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div className="lms-id-stage">
+          <div className="lms-id-success-banner lms-no-print">
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <Sparkles size={24} color="var(--library-color)" />
+              <CheckCircle2 size={22} color="#16a34a" />
               <div>
-                <h4 style={{ fontFamily: "'Playfair Display', serif", fontSize: 20, color: 'var(--text-dark)' }}>
-                  Registration Submitted Successfully!
+                <h4 style={{ fontFamily: "'Playfair Display', serif", fontSize: 18, color: '#14532d' }}>
+                  Registration Submitted! Your ID Card is Ready
                 </h4>
-                <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                  Show this pass at the Vidya Library desk for instant seat activation.
+                <p style={{ fontSize: 12, color: '#15803d' }}>
+                  Save, screenshot, or print this Vidya Library ID card to show at entry &amp; reception desk.
                 </p>
               </div>
             </div>
             <span className="lms-badge lms-badge-pending">
-              <ClipboardCheck size={13} /> Pending Admin Verification
+              <ClipboardCheck size={13} /> Pending Desk Activation
             </span>
           </div>
 
-          <div className="lms-pass-grid">
-            <div className="lms-pass-item">
-              <span>Registration ID</span>
-              <strong>{submittedPass.regId}</strong>
-            </div>
-            <div className="lms-pass-item">
-              <span>Student Name &amp; Phone</span>
-              <strong>{submittedPass.name} · {submittedPass.phone}</strong>
-            </div>
-            <div className="lms-pass-item">
-              <span>Selected Seat &amp; Shift</span>
-              <strong>{submittedPass.seatNumber || 'Auto-Assign at Counter'} · {submittedPass.shift}</strong>
-            </div>
-            <div className="lms-pass-item">
-              <span>Membership Plan</span>
-              <strong>
-                {submittedPass.planName} (₹{submittedPass.planPrice})
-                {submittedPass.couponDiscount ? ` · Coupon ${submittedPass.couponCode} (-₹${submittedPass.couponDiscount})` : ''}
-              </strong>
-            </div>
-            <div className="lms-pass-item">
-              <span>Start Date → Valid Till</span>
-              <strong>{submittedPass.formattedStartDate} → {submittedPass.formattedExpiryDate}</strong>
-            </div>
-            <div className="lms-pass-item">
-              <span>Payment Status</span>
-              <strong>
-                {submittedPass.paymentMode}
-                {submittedPass.amountPaid ? ` · ₹${submittedPass.amountPaid}` : ''}
-                {submittedPass.utr ? ` (UTR: ${submittedPass.utr})` : ''}
-              </strong>
+          <div className="lms-id-card-print-area">
+            <div className="lms-id-card">
+              {/* ID Card Header */}
+              <div className="lms-id-card-header">
+                <div className="lms-id-brand">
+                  <VidyaLogo size={46} variant="hero" />
+                  <div>
+                    <div
+                      style={{
+                        fontFamily: "'Playfair Display', serif",
+                        fontSize: 19,
+                        fontWeight: 900,
+                        letterSpacing: '0.03em',
+                        lineHeight: 1.1,
+                      }}
+                    >
+                      VIDYA LIBRARY
+                    </div>
+                    <div style={{ fontSize: 11, color: '#fee2e2', marginTop: 2 }}>
+                      24×7 AC Study Hall · Near ABES, Ghaziabad
+                    </div>
+                  </div>
+                </div>
+                <div className="lms-id-header-meta">
+                  <span className="lms-id-tag">Student ID Card</span>
+                  <span className="lms-id-reg-pill">{submittedPass.regId}</span>
+                </div>
+              </div>
+
+              {/* ID Card Body */}
+              <div className="lms-id-card-body">
+                <div className="lms-id-photo-col">
+                  <div className="lms-id-photo-box">
+                    {idCardPhoto ? (
+                      <img src={idCardPhoto} alt={submittedPass.name} />
+                    ) : (
+                      <>
+                        <span className="lms-id-initials">
+                          {getStudentInitials(submittedPass.name)}
+                        </span>
+                        <span className="lms-id-photo-sub">Member</span>
+                      </>
+                    )}
+                  </div>
+                  <label className="lms-id-photo-btn lms-no-print">
+                    <Camera size={12} /> {idCardPhoto ? 'Change Photo' : 'Add Photo'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleIdPhotoUpload}
+                      style={{ display: 'none' }}
+                    />
+                  </label>
+                  <div className="lms-id-seat-badge">
+                    {submittedPass.seatNumber ? `SEAT: ${submittedPass.seatNumber}` : 'COUNTER SEAT'}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="lms-id-name">{submittedPass.name}</div>
+                  <div className="lms-id-course-pill">{submittedPass.course}</div>
+
+                  <div className="lms-id-fields-grid">
+                    <div className="lms-id-field">
+                      <span>ID Number</span>
+                      <strong>{submittedPass.regId}</strong>
+                    </div>
+                    <div className="lms-id-field">
+                      <span>Mobile</span>
+                      <strong>+91 {submittedPass.phone}</strong>
+                    </div>
+                    <div className="lms-id-field">
+                      <span>Shift Slot</span>
+                      <strong>{submittedPass.shift}</strong>
+                    </div>
+                    <div className="lms-id-field">
+                      <span>Plan &amp; Fee</span>
+                      <strong>
+                        {submittedPass.planName} · ₹{submittedPass.planPrice}
+                        {submittedPass.couponDiscount ? ` (-₹${submittedPass.couponDiscount})` : ''}
+                      </strong>
+                    </div>
+                    <div className="lms-id-field">
+                      <span>Valid From</span>
+                      <strong>{submittedPass.formattedStartDate}</strong>
+                    </div>
+                    <div className="lms-id-field">
+                      <span>Valid Till</span>
+                      <strong>{submittedPass.formattedExpiryDate}</strong>
+                    </div>
+                    <div className="lms-id-field">
+                      <span>Locker</span>
+                      <strong>{submittedPass.lockerRequired ? 'Requested' : 'Not Taken'}</strong>
+                    </div>
+                    <div className="lms-id-field">
+                      <span>Payment</span>
+                      <strong>
+                        {submittedPass.paymentMode}
+                        {submittedPass.utr ? ` · UTR ${submittedPass.utr}` : ''}
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* ID Card Footer */}
+              <div className="lms-id-card-footer">
+                <div style={{ fontSize: 11, color: '#475569', lineHeight: 1.45 }}>
+                  <div>
+                    <strong style={{ color: '#7f1d1d' }}>Vidya Library · Om Vihar, Ghaziabad</strong>
+                  </div>
+                  <div>Helpline: +91 99998 93075 · vidyagroups.in</div>
+                  <div style={{ fontSize: 10, color: '#92400e', marginTop: 2 }}>
+                    Show this digital/printed ID card at library gate &amp; reception desk.
+                  </div>
+                </div>
+
+                <div className="lms-id-qr-wrap">
+                  <div
+                    style={{
+                      textAlign: 'center',
+                      borderTop: '1px solid #94a3b8',
+                      paddingTop: 3,
+                      marginTop: 26,
+                      fontSize: 9,
+                      fontWeight: 700,
+                      color: '#475569',
+                      minWidth: 86,
+                    }}
+                  >
+                    Desk Sign / Stamp
+                  </div>
+                  <img
+                    src={buildIdCardQrUrl(submittedPass)}
+                    alt="Vidya Library ID QR"
+                    className="lms-id-qr"
+                  />
+                </div>
+              </div>
             </div>
           </div>
 
-          <div className="lms-no-print" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
+          <div className="lms-no-print" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 18 }}>
             <a
               href={buildOwnerWhatsAppLink(submittedPass)}
               target="_blank"
@@ -1093,10 +1240,10 @@ export default function LibraryRegistrationForm({
             </a>
             <button
               type="button"
-              className="lms-btn lms-btn-outline"
+              className="lms-btn lms-btn-primary"
               onClick={() => typeof window !== 'undefined' && window.print()}
             >
-              <Printer size={16} /> Print / Save Pass
+              <Printer size={16} /> Print / Download ID Card
             </button>
             <button
               type="button"
