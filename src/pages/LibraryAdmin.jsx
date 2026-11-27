@@ -653,18 +653,6 @@ export default function LibraryAdmin() {
                                 <div style={{ fontWeight: 700, color: 'var(--text-dark)' }}>{st.name}</div>
                                 <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                                   {st.phone} · {st.regId}
-                                  {st.phoneVerified && (
-                                    <span
-                                      style={{
-                                        marginLeft: 6,
-                                        color: '#15803d',
-                                        fontWeight: 700,
-                                        fontSize: 11,
-                                      }}
-                                    >
-                                      · OTP Verified ✓
-                                    </span>
-                                  )}
                                 </div>
                                 {st.utr && (
                                   <div style={{ fontSize: 11, color: '#1d4ed8' }}>
@@ -1462,9 +1450,6 @@ function ReminderSettingsCard({ students = [], settings, onSaved }) {
 
 function SettingsTabPanel({ settings, onSaved, onExport }) {
   const [enableQr, setEnableQr] = useState(Boolean(settings.enableQrPaymentStep));
-  const [enablePhoneOtp, setEnablePhoneOtp] = useState(
-    settings.enablePhoneOtp !== undefined ? Boolean(settings.enablePhoneOtp) : true
-  );
   const [qrDataUrl, setQrDataUrl] = useState(settings.qrCodeDataUrl || '');
   const [upiId, setUpiId] = useState(settings.upiId || '9999893075@ptyes');
   const [upiPayeeName, setUpiPayeeName] = useState(settings.upiPayeeName || 'Vidya Library');
@@ -1505,7 +1490,6 @@ function SettingsTabPanel({ settings, onSaved, onExport }) {
     try {
       await updateLibrarySettings({
         enableQrPaymentStep: enableQr,
-        enablePhoneOtp,
         qrCodeDataUrl: qrDataUrl,
         upiId: upiId.trim(),
         upiPayeeName: upiPayeeName.trim() || 'Vidya Library',
@@ -1568,30 +1552,6 @@ function SettingsTabPanel({ settings, onSaved, onExport }) {
             style={{ width: 17, height: 17, accentColor: 'var(--library-color)' }}
           />
           Show QR Payment Step on Student Registration Form
-        </label>
-
-        <label
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            padding: '12px 14px',
-            borderRadius: 10,
-            background: 'var(--off-white)',
-            border: '1px solid var(--border)',
-            marginBottom: 16,
-            cursor: 'pointer',
-            fontSize: 13,
-            fontWeight: 600,
-          }}
-        >
-          <input
-            type="checkbox"
-            checked={enablePhoneOtp}
-            onChange={(e) => setEnablePhoneOtp(e.target.checked)}
-            style={{ width: 17, height: 17, accentColor: 'var(--library-color)' }}
-          />
-          Enable Phone SMS OTP Verification on Registration Form
         </label>
 
         {qrError && <div className="lms-error">{qrError}</div>}

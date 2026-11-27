@@ -29,7 +29,6 @@ export const DEFAULT_LIBRARY_SETTINGS = {
   totalSeats: 85,
   reminderDaysBefore: 3,
   enableQrPaymentStep: true,
-  enablePhoneOtp: true,
   qrCodeDataUrl: '',
   upiId: '9999893075@ptyes',
   upiPayeeName: 'Vidya Library',
@@ -160,10 +159,6 @@ export function mergeSettings(raw) {
       typeof safe.enableQrPaymentStep === 'boolean'
         ? safe.enableQrPaymentStep
         : DEFAULT_LIBRARY_SETTINGS.enableQrPaymentStep,
-    enablePhoneOtp:
-      typeof safe.enablePhoneOtp === 'boolean'
-        ? safe.enablePhoneOtp
-        : DEFAULT_LIBRARY_SETTINGS.enablePhoneOtp,
     plans,
   };
 }
@@ -806,7 +801,6 @@ export async function submitStudentRegistration(formData) {
     regId: generateRegId(),
     name: String(formData.name || '').trim(),
     phone: String(formData.phone || '').replace(/\D/g, '').slice(-10),
-    phoneVerified: Boolean(formData.phoneVerified),
     email: String(formData.email || '').trim(),
     course: formData.course || 'UPSC Aspirant',
     shift: normalizeShiftLabel(formData.shift),
@@ -1532,135 +1526,4 @@ export function subscribeLibraryAuth(callback) {
     active = false;
     if (unsub) unsub();
   };
-}
-
-// ── Firebase Phone SMS OTP Helpers ────────────────────────────────────────────
-
-const OTP_FALLBACK_CODES = new Set([
-  'auth/billing-not-enabled',
-  'auth/unauthorized-domain',
-  'auth/quota-exceeded',
-  'auth/too-many-requests',
-  'auth/operation-not-allowed',
-  'auth/captcha-check-failed',
-  'auth/app-not-authorized',
-]);
-
-function clearRecaptchaVerifier() {
-  if (typeof window === 'undefined') return;
-  if (window.__vidyaRecaptchaVerifier) {
-    try {
-      window.__vidyaRecaptchaVerifier.clear();
-    } catch {
-      // ignore reCAPTCHA clear errors
-    }
-    window.__vidyaRecaptchaVerifier = null;
-  }
-}
-
-export async function sendFirebasePhoneOtp(phone, containerId = 'vidya-recaptcha-container') {
-  const digits = String(phone || '').replace(/\D/g, '').slice(-10);
-  if (digits.length !== 10) {
-    return {
-      ok: false,
-      fallbackAllowed: false,
-      code: 'invalid-phone',
-      reason: 'Please enter a valid 10-digit mobile number first.',
-    };
-  }
-
-  if (typeof window === 'undefined' || !isFirebaseConfigured()) {
-    return {
-      ok: false,
-      fallbackAllowed: true,
-      code: 'unavailable',
-      reason: 'SMS OTP service is unavailable right now. You can continue registration without OTP.',
-    };
-  }
-
-  try {
-    const services = await getFirebaseServices();
-    if (!services) {
-      return {
-        ok: false,
-        fallbackAllowed: true,
-        code: 'unavailable',
-        reason: 'SMS OTP service is unavailable right now. You can continue registration without OTP.',
-      };
-    }
-
-    const { auth, authModule } = services;
-    clearRecaptchaVerifier();
-    const containerEl = document.getElementById(containerId);
-    if (containerEl) {
-      containerEl.innerHTML = '';
-    }
-
-    if (typeof auth.useDeviceLanguage === 'function') {
-      auth.useDeviceLanguage();
-    }
-
-    const verifier = new authModule.RecaptchaVerifier(auth, containerId, {
-      size: 'invisible',
-    });
-    window.__vidyaRecaptchaVerifier = verifier;
-
-    const confirmationResult = await authModule.signInWithPhoneNumber(
-      auth,
-      `+91${digits}`,
-      verifier
-    );
-    return { ok: true, confirmationResult, phone: digits };
-  } catch (err) {
-    clearRecaptchaVerifier();
-    const code = String(err?.code || '');
-    const message = String(err?.message || '');
-    const isFallbackError =
-      OTP_FALLBACK_CODES.has(code) ||
-      message.includes('BILLING_NOT_ENABLED') ||
-      message.includes('TOO_MANY_ATTEMPTS_TRY_LATER');
-
-    if (isFallbackError) {
-      return {
-        ok: false,
-        fallbackAllowed: true,
-        code,
-        reason:
-          'Firebase SMS OTP quota/billing ya domain setup abhi pending hai — aap bina ruke registration continue kar sakte hain.',
-      };
-    }
-
-    return {
-      ok: false,
-      fallbackAllowed: false,
-      code,
-      reason: message || 'Unable to send SMS OTP. Please check your mobile number and try again.',
-    };
-  }
-}
-
-export async function verifyFirebasePhoneOtp(confirmationResult, otpCode) {
-  const cleanOtp = String(otpCode || '').replace(/\D/g, '').trim();
-  if (!confirmationResult) {
-    throw new Error('Please tap "Send OTP" first.');
-  }
-  if (cleanOtp.length !== 6) {
-    throw new Error('Please enter the 6-digit SMS OTP sent to your mobile.');
-  }
-
-  await confirmationResult.confirm(cleanOtp);
-
-  try {
-    const services = await getFirebaseServices();
-    const currentUser = services?.auth?.currentUser;
-    const isPhoneUser = currentUser?.providerData?.some((p) => p.providerId === 'phone');
-    if (services?.authModule?.signOut && isPhoneUser) {
-      await services.authModule.signOut(services.auth);
-    }
-  } catch {
-    // ignore temporary phone session cleanup error
-  }
-
-  clearRecaptchaVerifier();
-  return { ok: true };
 }
