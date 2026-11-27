@@ -12,7 +12,9 @@ import {
   Edit3,
   ExternalLink,
   Eye,
+  EyeOff,
   IndianRupee,
+  KeyRound,
   Lock,
   LogOut,
   Mail,
@@ -32,13 +34,16 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import VidyaLogo from '../components/Logo';
 import {
+  ALLOWED_ADMIN_EMAIL,
   DEFAULT_LIBRARY_SETTINGS,
   LIBRARY_SHIFT_OPTIONS,
   addDaysISO,
   approveStudentRegistration,
   buildEmailMailtoUrl,
   buildWhatsAppUrl,
+  changeLibraryAdminPassword,
   computeDashboardMetrics,
   createWalkInStudent,
   exportStudentsToCSV,
@@ -53,14 +58,16 @@ import {
   renewStudentSubscription,
   resetDemoData,
   resolveStudentQrImage,
+  sendLibraryAdminPasswordReset,
   sendSmartWhatsAppReminder,
+  signInLibraryAdmin,
+  signOutLibraryAdmin,
+  subscribeLibraryAuth,
   subscribeLibraryStore,
   updateLibrarySettings,
   updateStudentDetails,
 } from '../services/libraryStore';
 import '../styles/library-lms.css';
-
-const SESSION_AUTH_KEY = 'vidya_lms_admin_authed_v1';
 
 const STATUS_META = {
   active: { label: 'Active', cls: 'lms-badge-active' },
@@ -116,19 +123,18 @@ export default function LibraryAdmin() {
     cloudSetupNeeded: false,
   });
 
-  const [localAuthed, setLocalAuthed] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    try {
-      return window.sessionStorage.getItem(SESSION_AUTH_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
+  const [adminUser, setAdminUser] = useState(null);
+  const [authChecking, setAuthChecking] = useState(true);
 
-  // Login inputs
+  // Login inputs & security states
+  const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState('');
+  const [resetNotice, setResetNotice] = useState('');
   const [loginBusy, setLoginBusy] = useState(false);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [lockoutUntil, setLockoutUntil] = useState(0);
 
   // Dashboard navigation & filters
   const [activeTab, setActiveTab] = useState('students');
@@ -145,12 +151,19 @@ export default function LibraryAdmin() {
 
   useEffect(() => {
     const unsubStore = subscribeLibraryStore((snap) => setStoreState(snap));
+    const unsubAuth = subscribeLibraryAuth((user) => {
+      setAdminUser(user);
+      setAuthChecking(false);
+    });
     return () => {
       unsubStore();
+      unsubAuth();
     };
   }, []);
 
-  const isAuthenticated = localAuthed;
+  const isAuthenticated =
+    Boolean(adminUser) &&
+    String(adminUser?.email || '').toLowerCase() === ALLOWED_ADMIN_EMAIL;
   const { students, settings, metrics, mode } = storeState;
 
   const showToast = (msg) => {
@@ -163,29 +176,57 @@ export default function LibraryAdmin() {
   const handleLogin = async (e) => {
     e.preventDefault();
     setLoginError('');
+    setResetNotice('');
+
+    const now = Date.now();
+    if (now < lockoutUntil) {
+      const waitSec = Math.ceil((lockoutUntil - now) / 1000);
+      setLoginError(
+        `Too many failed attempts. Please wait ${waitSec}s or use Forgot Password.`
+      );
+      return;
+    }
+
     setLoginBusy(true);
     try {
-      const expected = settings.adminPassword || DEFAULT_LIBRARY_SETTINGS.adminPassword;
-      if (loginPassword !== expected) {
-        throw new Error('Incorrect admin password. Please try again.');
-      }
-      if (typeof window !== 'undefined') {
-        window.sessionStorage.setItem(SESSION_AUTH_KEY, '1');
-      }
-      setLocalAuthed(true);
+      await signInLibraryAdmin(loginEmail, loginPassword);
       setLoginPassword('');
+      setFailedAttempts(0);
+      setLockoutUntil(0);
     } catch (err) {
-      setLoginError(err?.message || 'Login failed.');
+      const nextFails = failedAttempts + 1;
+      setFailedAttempts(nextFails);
+      if (nextFails >= 5) {
+        setLockoutUntil(Date.now() + 60000);
+        setLoginError(
+          '5 failed attempts detected. Login locked for 60 seconds for security.'
+        );
+      } else {
+        setLoginError(err?.message || 'Invalid admin email or password.');
+      }
+    } finally {
+      setLoginBusy(false);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    setLoginError('');
+    setResetNotice('');
+    setLoginBusy(true);
+    try {
+      await sendLibraryAdminPasswordReset(loginEmail);
+      setResetNotice(
+        `Password reset link sent to ${ALLOWED_ADMIN_EMAIL}. Check your Gmail inbox or spam folder.`
+      );
+    } catch (err) {
+      setLoginError(err?.message || 'Unable to send password reset email.');
     } finally {
       setLoginBusy(false);
     }
   };
 
   const handleLogout = async () => {
-    if (typeof window !== 'undefined') {
-      window.sessionStorage.removeItem(SESSION_AUTH_KEY);
-    }
-    setLocalAuthed(false);
+    await signOutLibraryAdmin();
   };
 
   const filteredStudents = useMemo(() => {
@@ -302,82 +343,173 @@ export default function LibraryAdmin() {
 
       <div className="lms-admin-container">
         {!isAuthenticated ? (
-          <div className="lms-card lms-login-box">
-            <div style={{ textAlign: 'center', marginBottom: 20 }}>
-              <div
-                style={{
-                  width: 52,
-                  height: 52,
-                  borderRadius: 14,
-                  background: 'var(--library-bg)',
-                  color: 'var(--library-color)',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginBottom: 12,
-                }}
-              >
-                <Lock size={26} />
+          authChecking ? (
+            <div className="lms-auth-shell">
+              <div className="lms-auth-card" style={{ padding: '44px 28px', textAlign: 'center' }}>
+                <VidyaLogo size={52} variant="hero" />
+                <h2
+                  style={{
+                    fontFamily: "'Playfair Display', serif",
+                    fontSize: 20,
+                    color: 'var(--text-dark)',
+                    marginTop: 16,
+                  }}
+                >
+                  Verifying Secure Session...
+                </h2>
+                <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 6 }}>
+                  Connecting to Vidya Library Admin Portal
+                </p>
               </div>
-              <h1
-                style={{
-                  fontFamily: "'Playfair Display', serif",
-                  fontSize: 24,
-                  color: 'var(--text-dark)',
-                }}
-              >
-                Vidya Library Admin
-              </h1>
-              <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
-                Enter dashboard password to manage students, seats &amp; fees
-              </p>
             </div>
+          ) : (
+            <div className="lms-auth-shell">
+              <div className="lms-auth-card">
+                <div className="lms-auth-header">
+                  <VidyaLogo size={56} variant="hero" />
+                  <h1
+                    style={{
+                      fontFamily: "'Playfair Display', serif",
+                      fontSize: 24,
+                      fontWeight: 900,
+                      color: '#ffffff',
+                      marginTop: 12,
+                      lineHeight: 1.15,
+                    }}
+                  >
+                    Vidya Library Admin
+                  </h1>
+                  <p style={{ fontSize: 12, color: '#fee2e2', marginTop: 4 }}>
+                    Authorized Owner &amp; Management Portal
+                  </p>
+                  <span className="lms-auth-badge">
+                    <ShieldCheck size={12} /> Firebase Encrypted Access
+                  </span>
+                </div>
 
-            {loginError && <div className="lms-error">{loginError}</div>}
+                <div className="lms-auth-body">
+                  {loginError && <div className="lms-error">{loginError}</div>}
 
-            <form onSubmit={handleLogin}>
-              <div className="lms-field" style={{ marginBottom: 16 }}>
-                <label>Password</label>
-                <input
-                  type="password"
-                  placeholder="Enter admin password"
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  required
-                />
+                  {resetNotice && (
+                    <div
+                      style={{
+                        background: '#f0fdf4',
+                        color: '#166534',
+                        border: '1px solid #bbf7d0',
+                        borderRadius: 8,
+                        padding: '10px 12px',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        marginBottom: 12,
+                      }}
+                    >
+                      {resetNotice}
+                    </div>
+                  )}
+
+                  <form onSubmit={handleLogin}>
+                    <div className="lms-field" style={{ marginBottom: 14 }}>
+                      <label>Admin Email *</label>
+                      <input
+                        type="email"
+                        autoComplete="username"
+                        placeholder="Enter authorized admin email"
+                        value={loginEmail}
+                        onChange={(e) => {
+                          setLoginError('');
+                          setResetNotice('');
+                          setLoginEmail(e.target.value);
+                        }}
+                        required
+                      />
+                    </div>
+
+                    <div className="lms-field" style={{ marginBottom: 10 }}>
+                      <label>Password *</label>
+                      <div className="lms-pw-wrap">
+                        <input
+                          type={showPassword ? 'text' : 'password'}
+                          autoComplete="current-password"
+                          placeholder="Enter admin password"
+                          value={loginPassword}
+                          onChange={(e) => {
+                            setLoginError('');
+                            setLoginPassword(e.target.value);
+                          }}
+                          required
+                        />
+                        <button
+                          type="button"
+                          className="lms-pw-toggle"
+                          onClick={() => setShowPassword((prev) => !prev)}
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        >
+                          {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'flex-end',
+                        marginBottom: 16,
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={handleForgotPassword}
+                        disabled={loginBusy}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: 'var(--library-color)',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          padding: 0,
+                        }}
+                      >
+                        Forgot Password?
+                      </button>
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="lms-btn lms-btn-primary"
+                      style={{ width: '100%', padding: '12px 18px', fontSize: 14 }}
+                      disabled={loginBusy}
+                    >
+                      <Lock size={15} />
+                      {loginBusy ? 'Signing In...' : 'Sign In Securely'}
+                    </button>
+                  </form>
+                </div>
+
+                <div className="lms-auth-footer">
+                  <div
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      color: '#475569',
+                      fontWeight: 600,
+                    }}
+                  >
+                    <ShieldCheck size={13} color="#16a34a" /> Restricted Access · Authorized Admin Only
+                  </div>
+                  <div style={{ marginTop: 8 }}>
+                    <Link
+                      to="/library"
+                      style={{ fontSize: 12, color: 'var(--library-color)', fontWeight: 600 }}
+                    >
+                      ← Back to Vidya Library Page
+                    </Link>
+                  </div>
+                </div>
               </div>
-
-              <button
-                type="submit"
-                className="lms-btn lms-btn-primary"
-                style={{ width: '100%' }}
-                disabled={loginBusy}
-              >
-                <ShieldCheck size={16} />
-                {loginBusy ? 'Signing in...' : 'Open Dashboard'}
-              </button>
-            </form>
-
-            <div
-              style={{
-                marginTop: 16,
-                padding: '10px 12px',
-                borderRadius: 8,
-                background: 'var(--off-white)',
-                border: '1px solid var(--border)',
-                fontSize: 12,
-                color: 'var(--text-muted)',
-              }}
-            >
-              Default admin password: <strong>Vidya@2026</strong> (you can change it anytime in Settings).
             </div>
-
-            <div style={{ textAlign: 'center', marginTop: 16 }}>
-              <Link to="/library" style={{ fontSize: 12, color: 'var(--library-color)', fontWeight: 600 }}>
-                ← Back to Vidya Library Page
-              </Link>
-            </div>
-          </div>
+          )
         ) : (
           <>
             {/* ── Top Bar ── */}
@@ -396,6 +528,9 @@ export default function LibraryAdmin() {
                   <span className={`lms-mode-badge ${mode}`}>
                     <Database size={12} />
                     {mode === 'firebase' ? 'Firebase Cloud Live' : 'Local Mode (Browser Storage)'}
+                  </span>
+                  <span className="lms-mode-badge firebase">
+                    <ShieldCheck size={12} /> {adminUser?.email}
                   </span>
                 </div>
                 <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
@@ -1455,10 +1590,12 @@ function SettingsTabPanel({ settings, onSaved, onExport }) {
   const [upiPayeeName, setUpiPayeeName] = useState(settings.upiPayeeName || 'Vidya Library');
   const [totalSeats, setTotalSeats] = useState(String(settings.totalSeats));
   const [whatsappNumber, setWhatsappNumber] = useState(settings.whatsappNumber || '');
-  const [adminPassword, setAdminPassword] = useState(settings.adminPassword || '');
   const [plans, setPlans] = useState(settings.plans);
   const [saving, setSaving] = useState(false);
   const [qrError, setQrError] = useState('');
+  const [newLoginPw, setNewLoginPw] = useState('');
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwMsg, setPwMsg] = useState('');
 
   const sampleDynamicQr = resolveStudentQrImage(
     { regId: 'SAMPLE', name: 'Vidya Library' },
@@ -1495,12 +1632,26 @@ function SettingsTabPanel({ settings, onSaved, onExport }) {
         upiPayeeName: upiPayeeName.trim() || 'Vidya Library',
         totalSeats: Math.max(1, Math.min(200, Number(totalSeats) || 85)),
         whatsappNumber: whatsappNumber.replace(/\D/g, ''),
-        adminPassword: adminPassword.trim() || DEFAULT_LIBRARY_SETTINGS.adminPassword,
         plans,
       });
       onSaved('QR code & library settings saved!');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleChangeLoginPassword = async () => {
+    setPwMsg('');
+    setPwSaving(true);
+    try {
+      await changeLibraryAdminPassword(newLoginPw);
+      setNewLoginPw('');
+      setPwMsg('Admin login password updated in Firebase Auth!');
+      onSaved('Admin login password updated securely!');
+    } catch (err) {
+      setPwMsg(err?.message || 'Unable to update login password.');
+    } finally {
+      setPwSaving(false);
     }
   };
 
@@ -1663,12 +1814,39 @@ function SettingsTabPanel({ settings, onSaved, onExport }) {
             />
           </div>
           <div className="lms-field lms-form-full">
-            <label>Dashboard Admin Password (Local Mode)</label>
-            <input
-              type="text"
-              value={adminPassword}
-              onChange={(e) => setAdminPassword(e.target.value)}
-            />
+            <label>Change Admin Login Password (Firebase Auth · min 6 chars)</label>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <input
+                type="password"
+                placeholder="Enter new login password"
+                value={newLoginPw}
+                onChange={(e) => {
+                  setPwMsg('');
+                  setNewLoginPw(e.target.value);
+                }}
+                style={{ flex: 1, minWidth: 200 }}
+              />
+              <button
+                type="button"
+                className="lms-btn lms-btn-outline lms-btn-sm"
+                onClick={handleChangeLoginPassword}
+                disabled={pwSaving || newLoginPw.length < 6}
+              >
+                <KeyRound size={14} /> {pwSaving ? 'Updating...' : 'Update Password'}
+              </button>
+            </div>
+            {pwMsg && (
+              <p
+                style={{
+                  fontSize: 12,
+                  fontWeight: 600,
+                  marginTop: 6,
+                  color: pwMsg.includes('updated') ? '#166534' : '#b91c1c',
+                }}
+              >
+                {pwMsg}
+              </p>
+            )}
           </div>
         </div>
 

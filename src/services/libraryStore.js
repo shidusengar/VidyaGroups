@@ -24,6 +24,8 @@ export function normalizeShiftLabel(rawShift) {
   return LEGACY_SHIFT_MAP[trimmed] || trimmed;
 }
 
+export const ALLOWED_ADMIN_EMAIL = 'vidyalibrary2026@gmail.com';
+
 export const DEFAULT_LIBRARY_SETTINGS = {
   settingsVersion: 4,
   totalSeats: 85,
@@ -40,7 +42,6 @@ export const DEFAULT_LIBRARY_SETTINGS = {
   whatsappTemplateName: '',
   whatsappWebhookUrl: '',
   renewalBaseUrl: 'https://vidyagroups.in/library-register',
-  adminPassword: 'Vidya@2026',
   plans: [
     { id: 'monthly', name: 'Monthly (1 Month)', durationDays: 30, price: 1199 },
     { id: 'quarterly', name: '3 Months Plan', durationDays: 90, price: 2699 },
@@ -132,7 +133,7 @@ export function mergeSettings(raw) {
         }))
       : DEFAULT_LIBRARY_SETTINGS.plans;
 
-  return {
+  const merged = {
     ...DEFAULT_LIBRARY_SETTINGS,
     ...safe,
     settingsVersion: 4,
@@ -161,6 +162,8 @@ export function mergeSettings(raw) {
         : DEFAULT_LIBRARY_SETTINGS.enableQrPaymentStep,
     plans,
   };
+  delete merged.adminPassword;
+  return merged;
 }
 
 export function findPlan(settings, planId) {
@@ -1487,12 +1490,47 @@ export function exportStudentsToCSV(students) {
 // ── Firebase Auth Helpers (for Admin Dashboard) ───────────────────────────────
 
 export async function signInLibraryAdmin(email, password) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (cleanEmail !== ALLOWED_ADMIN_EMAIL) {
+    throw new Error('Invalid admin email or password.');
+  }
+
   const services = await getFirebaseServices();
   if (!services) {
-    throw new Error('Firebase is not configured');
+    throw new Error('Firebase authentication service is unavailable right now.');
   }
+
   const { auth, authModule } = services;
-  return authModule.signInWithEmailAndPassword(auth, email, password);
+  try {
+    const cred = await authModule.signInWithEmailAndPassword(auth, cleanEmail, password);
+    if (String(cred.user?.email || '').toLowerCase() !== ALLOWED_ADMIN_EMAIL) {
+      await authModule.signOut(auth);
+      throw new Error('Access denied.');
+    }
+    return cred;
+  } catch (err) {
+    const code = String(err?.code || '');
+    if (code === 'auth/too-many-requests') {
+      throw new Error(
+        'Too many failed attempts. Access is temporarily locked by Firebase Security — please wait a few minutes or use Forgot Password.',
+        { cause: err }
+      );
+    }
+    if (
+      code === 'auth/invalid-credential' ||
+      code === 'auth/wrong-password' ||
+      code === 'auth/user-not-found' ||
+      code === 'auth/invalid-email'
+    ) {
+      throw new Error('Invalid admin email or password.', { cause: err });
+    }
+    if (code === 'auth/network-request-failed') {
+      throw new Error('Network error. Please check your internet connection and retry.', {
+        cause: err,
+      });
+    }
+    throw err;
+  }
 }
 
 export async function signOutLibraryAdmin() {
@@ -1500,6 +1538,41 @@ export async function signOutLibraryAdmin() {
   const services = await getFirebaseServices();
   if (!services) return;
   await services.authModule.signOut(services.auth);
+}
+
+export async function sendLibraryAdminPasswordReset(email) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (cleanEmail !== ALLOWED_ADMIN_EMAIL) {
+    throw new Error('Please enter the registered Vidya Library admin email first.');
+  }
+  const services = await getFirebaseServices();
+  if (!services) {
+    throw new Error('Firebase authentication service is unavailable right now.');
+  }
+  await services.authModule.sendPasswordResetEmail(services.auth, ALLOWED_ADMIN_EMAIL);
+}
+
+export async function changeLibraryAdminPassword(newPassword) {
+  const pw = String(newPassword || '');
+  if (pw.length < 6) {
+    throw new Error('New password must be at least 6 characters long.');
+  }
+  const services = await getFirebaseServices();
+  const currentUser = services?.auth?.currentUser;
+  if (!currentUser || String(currentUser.email || '').toLowerCase() !== ALLOWED_ADMIN_EMAIL) {
+    throw new Error('Admin session expired. Please sign in again.');
+  }
+  try {
+    await services.authModule.updatePassword(currentUser, pw);
+  } catch (err) {
+    if (String(err?.code || '') === 'auth/requires-recent-login') {
+      throw new Error(
+        'For security, please Logout and Sign In again before changing your password.',
+        { cause: err }
+      );
+    }
+    throw err;
+  }
 }
 
 export function subscribeLibraryAuth(callback) {
@@ -1514,8 +1587,18 @@ export function subscribeLibraryAuth(callback) {
   getFirebaseServices()
     .then((services) => {
       if (!active || !services) return;
-      unsub = services.authModule.onAuthStateChanged(services.auth, (user) => {
-        if (active) callback(user);
+      unsub = services.authModule.onAuthStateChanged(services.auth, async (user) => {
+        if (!active) return;
+        if (user && String(user.email || '').toLowerCase() !== ALLOWED_ADMIN_EMAIL) {
+          try {
+            await services.authModule.signOut(services.auth);
+          } catch {
+            // ignore signOut failure
+          }
+          if (active) callback(null);
+          return;
+        }
+        callback(user || null);
       });
     })
     .catch(() => {

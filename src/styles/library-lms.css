@@ -536,6 +536,94 @@
   margin: 48px auto;
 }
 
+/* ── Executive Admin Login Portal ────────────────────────────── */
+.lms-auth-shell {
+  min-height: 72vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 0 36px;
+}
+
+.lms-auth-card {
+  width: 100%;
+  max-width: 450px;
+  margin: 0 auto;
+  background: #ffffff;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1.5px solid #fecaca;
+  box-shadow: 0 22px 50px rgba(15, 23, 42, 0.12);
+}
+
+.lms-auth-header {
+  background: linear-gradient(135deg, #7f1d1d 0%, #b91c1c 60%, #991b1b 100%);
+  border-bottom: 3px solid #f4a716;
+  padding: 26px 24px 22px;
+  text-align: center;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.lms-auth-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 10px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(253, 230, 138, 0.5);
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.lms-auth-body {
+  padding: 24px 24px 20px;
+}
+
+.lms-pw-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.lms-pw-wrap input {
+  padding-right: 42px;
+}
+
+.lms-pw-toggle {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: #64748b;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+}
+
+.lms-pw-toggle:hover {
+  color: #991b1b;
+}
+
+.lms-auth-footer {
+  background: #f8fafc;
+  border-top: 1px solid var(--border);
+  padding: 12px 24px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
 .lms-settings-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

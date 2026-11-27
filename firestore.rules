@@ -1,11 +1,25 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /library_students/{studentId} {
-      allow read, write: if true;
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email == 'vidyalibrary2026@gmail.com';
     }
+
     match /library_config/{docId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /library_students/{studentId} {
+      allow read: if true;
+      allow create: if isAdmin()
+        || (request.resource.data.lifecycleStatus == 'pending'
+            && request.resource.data.amountPaid == 0);
+      allow update: if isAdmin()
+        || request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['pendingRenewalUtr', 'pendingRenewalScreenshot', 'pendingRenewalPlanId', 'notes']);
+      allow delete: if isAdmin();
     }
   }
 }
