@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Armchair,
@@ -11,6 +11,7 @@ import {
   Printer,
   QrCode,
   RefreshCw,
+  ShieldCheck,
   Sparkles,
   Upload,
   UserPlus,
@@ -23,13 +24,15 @@ import {
   getSeatLabels,
   getTodayISO,
   resolveStudentQrImage,
+  sendFirebasePhoneOtp,
   submitStudentRegistration,
   subscribeLibraryStore,
   updateStudentDetails,
+  verifyFirebasePhoneOtp,
 } from '../services/libraryStore';
 import '../styles/library-lms.css';
 
-const COUPON_STORAGE_KEY = 'vidya_online_coupon_v1';
+const COUPON_STORAGE_KEY = 'vidya_online_coupon_v2';
 
 function compressProofImage(file, maxDim = 550) {
   return new Promise((resolve, reject) => {
@@ -110,18 +113,28 @@ export default function LibraryRegistrationForm({
   }, [renewRegId, students]);
   const initialPlan = findPlan(settings, preselectedPlanId);
 
+  const rawReactId = useId();
+  const recaptchaContainerId = `vidya-recaptcha-${rawReactId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+
   const [step, setStep] = useState(1);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [showSeatGrid, setShowSeatGrid] = useState(!compact);
   const [submittedPass, setSubmittedPass] = useState(null);
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpVerifying, setOtpVerifying] = useState(false);
+  const [otpConfirmation, setOtpConfirmation] = useState(null);
+  const [otpInput, setOtpInput] = useState('');
+  const [verifiedPhone, setVerifiedPhone] = useState('');
+  const [otpFallbackAllowed, setOtpFallbackAllowed] = useState(false);
+  const [otpFallbackNote, setOtpFallbackNote] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(() => {
     if (typeof window === 'undefined') return null;
     try {
       const saved = window.sessionStorage.getItem(COUPON_STORAGE_KEY);
       if (!saved) return null;
       const parsed = JSON.parse(saved);
-      return parsed?.discount >= 50 && parsed?.discount <= 100 ? parsed : null;
+      return parsed?.discount >= 100 && parsed?.discount <= 200 ? parsed : null;
     } catch {
       return null;
     }
@@ -149,9 +162,18 @@ export default function LibraryRegistrationForm({
   const validTillISO = addDaysISO(form.startDate || getTodayISO(), activePlan.durationDays);
   const seatLabels = getSeatLabels(settings.totalSeats);
   const occupiedSeats = metrics?.occupiedSeats || {};
+  const normalizedPhone = form.phone.replace(/\D/g, '').slice(-10);
+  const isPhoneOtpVerified =
+    normalizedPhone.length === 10 && verifiedPhone === normalizedPhone;
 
   const updateField = (field, value) => {
     setError('');
+    if (field === 'phone') {
+      setOtpConfirmation(null);
+      setOtpInput('');
+      setOtpFallbackAllowed(false);
+      setOtpFallbackNote('');
+    }
     setForm((prev) => ({ ...prev, [field]: value }));
   };
 
@@ -164,9 +186,49 @@ export default function LibraryRegistrationForm({
     }));
   };
 
+  const handleSendPhoneOtp = async () => {
+    setError('');
+    setOtpFallbackNote('');
+    setOtpFallbackAllowed(false);
+    if (normalizedPhone.length !== 10) {
+      setError('Please enter a valid 10-digit mobile number first.');
+      return;
+    }
+    setOtpSending(true);
+    try {
+      const res = await sendFirebasePhoneOtp(normalizedPhone, recaptchaContainerId);
+      if (res.ok) {
+        setOtpConfirmation(res.confirmationResult);
+        setOtpInput('');
+      } else if (res.fallbackAllowed) {
+        setOtpFallbackAllowed(true);
+        setOtpFallbackNote(res.reason || 'SMS OTP temporarily unavailable — you can proceed.');
+      } else {
+        setError(res.reason || 'Unable to send OTP. Please try again.');
+      }
+    } finally {
+      setOtpSending(false);
+    }
+  };
+
+  const handleVerifyPhoneOtp = async () => {
+    setError('');
+    setOtpVerifying(true);
+    try {
+      await verifyFirebasePhoneOtp(otpConfirmation, otpInput);
+      setVerifiedPhone(normalizedPhone);
+      setOtpConfirmation(null);
+      setOtpInput('');
+    } catch (err) {
+      setError(err?.message || 'Invalid OTP. Please check the 6-digit SMS code and retry.');
+    } finally {
+      setOtpVerifying(false);
+    }
+  };
+
   const handleApplyOnlineCoupon = () => {
     if (appliedCoupon) return;
-    const discount = Math.floor(50 + Math.random() * 51);
+    const discount = Math.floor(100 + Math.random() * 101);
     const coupon = { code: `VIDYA${discount}`, discount };
     setAppliedCoupon(coupon);
     if (typeof window !== 'undefined') {
@@ -183,9 +245,12 @@ export default function LibraryRegistrationForm({
       setError('Please enter your full name.');
       return false;
     }
-    const digits = form.phone.replace(/\D/g, '');
-    if (digits.length < 10) {
+    if (normalizedPhone.length < 10) {
       setError('Please enter a valid 10-digit mobile number.');
+      return false;
+    }
+    if (settings.enablePhoneOtp && !isPhoneOtpVerified && !otpFallbackAllowed) {
+      setError('Please verify your mobile number via SMS OTP first (tap "Send OTP").');
       return false;
     }
     if (form.seatNumber && occupiedSeats[form.seatNumber]) {
@@ -204,6 +269,7 @@ export default function LibraryRegistrationForm({
         (settings.enableQrPaymentStep ? form.paymentMode : 'Will Pay at Library Desk / Counter');
       const created = await submitStudentRegistration({
         ...form,
+        phoneVerified: isPhoneOtpVerified,
         paymentMode: effectiveMode,
         paymentScreenshot: effectiveMode === 'Paid via QR / UPI' ? form.paymentScreenshot : '',
         couponCode: appliedCoupon?.code || '',
@@ -217,6 +283,11 @@ export default function LibraryRegistrationForm({
         }
       }
       setAppliedCoupon(null);
+      setVerifiedPhone('');
+      setOtpConfirmation(null);
+      setOtpInput('');
+      setOtpFallbackAllowed(false);
+      setOtpFallbackNote('');
       setSubmittedPass(created);
       setStep(3);
     } catch (err) {
@@ -628,13 +699,98 @@ export default function LibraryRegistrationForm({
 
             <div className="lms-field">
               <label>Mobile / WhatsApp Number *</label>
-              <input
-                type="tel"
-                placeholder="10-digit mobile number"
-                value={form.phone}
-                onChange={(e) => updateField('phone', e.target.value)}
-                required
-              />
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <input
+                  type="tel"
+                  placeholder="10-digit mobile number"
+                  value={form.phone}
+                  onChange={(e) => updateField('phone', e.target.value)}
+                  required
+                  style={{ flex: 1 }}
+                />
+                {settings.enablePhoneOtp && !isPhoneOtpVerified && (
+                  <button
+                    type="button"
+                    className="lms-btn lms-btn-outline lms-btn-sm"
+                    onClick={handleSendPhoneOtp}
+                    disabled={otpSending || normalizedPhone.length < 10}
+                    style={{ whiteSpace: 'nowrap' }}
+                  >
+                    <ShieldCheck size={14} />
+                    {otpSending
+                      ? 'Sending...'
+                      : otpConfirmation
+                      ? 'Resend OTP'
+                      : 'Send OTP'}
+                  </button>
+                )}
+              </div>
+              <div id={recaptchaContainerId} />
+
+              {settings.enablePhoneOtp && isPhoneOtpVerified && (
+                <div
+                  style={{
+                    marginTop: 6,
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: '#166534',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                  }}
+                >
+                  <CheckCircle2 size={14} /> Mobile number verified via SMS OTP ✓
+                </div>
+              )}
+
+              {settings.enablePhoneOtp && !isPhoneOtpVerified && otpConfirmation && (
+                <div
+                  style={{
+                    marginTop: 8,
+                    display: 'flex',
+                    gap: 8,
+                    alignItems: 'center',
+                  }}
+                >
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="Enter 6-digit SMS OTP"
+                    value={otpInput}
+                    onChange={(e) => {
+                      setError('');
+                      setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6));
+                    }}
+                    style={{ flex: 1 }}
+                  />
+                  <button
+                    type="button"
+                    className="lms-btn lms-btn-green lms-btn-sm"
+                    onClick={handleVerifyPhoneOtp}
+                    disabled={otpVerifying || otpInput.length < 6}
+                    style={{ whiteSpace: 'nowrap' }}
+                  >
+                    {otpVerifying ? 'Verifying...' : 'Verify OTP'}
+                  </button>
+                </div>
+              )}
+
+              {settings.enablePhoneOtp && !isPhoneOtpVerified && otpFallbackNote && (
+                <div
+                  style={{
+                    marginTop: 6,
+                    padding: '6px 10px',
+                    borderRadius: 8,
+                    background: '#fffbeb',
+                    border: '1px solid #fde68a',
+                    fontSize: 11,
+                    color: '#92400e',
+                  }}
+                >
+                  {otpFallbackNote}
+                </div>
+              )}
             </div>
 
             <div className="lms-field">
@@ -776,7 +932,7 @@ export default function LibraryRegistrationForm({
             </div>
           </div>
 
-          {/* Online Registration Instant Coupon (₹50–₹100) */}
+          {/* Online Registration Instant Coupon (₹100–₹200) */}
           <div
             style={{
               marginTop: 14,
@@ -804,7 +960,7 @@ export default function LibraryRegistrationForm({
               ) : (
                 <>
                   <div style={{ fontSize: 13, fontWeight: 700, color: '#991b1b', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Sparkles size={15} /> Online Registration Offer: Instant ₹50–₹100 Off!
+                    <Sparkles size={15} /> Online Registration Offer: Instant ₹100–₹200 Off!
                   </div>
                   <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
                     Tap to unlock your random online registration coupon code right now.
