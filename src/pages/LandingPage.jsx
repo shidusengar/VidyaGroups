@@ -1,5 +1,6 @@
 import { Helmet } from 'react-helmet-async';
-import { MapPin, Phone, MessageCircle, CheckCircle, Star } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
+import { MessageCircle, CheckCircle } from 'lucide-react';
 import ContactForm from '../components/ContactForm';
 
 const DATA = {
@@ -42,29 +43,32 @@ const DATA = {
 };
 
 export default function LandingPage({ service, location }) {
+  const { pathname } = useLocation();
   const data = DATA[service];
   if (!data) return null;
 
   const title = data.getTitle(location);
   const desc = data.desc(location);
-  
+  const canonicalUrl = `https://vidyagroups.in${pathname}`;
+  const whatsappDigits = service === 'library' ? '919999893075' : '919999993069';
+  const schemaJson = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': data.schemaType,
+    name: `Vidya Groups - ${title}`,
+    description: desc,
+    url: canonicalUrl,
+    areaServed: location,
+    telephone: `+91-${whatsappDigits.slice(2)}`,
+  });
+
   return (
     <div>
       <Helmet bodyAttributes={{ class: data.theme }}>
         <title>{`${title} | Vidya Groups`}</title>
         <meta name="description" content={desc} />
-        <link rel="canonical" href={`https://vidyagroups.com/\${service}-in-\${location.toLowerCase().replace(/\\s+/g, '-')}`} />
-        
-        <script type="application/ld+json">
-          {`{
-            "@context": "https://schema.org",
-            "@type": "\${data.schemaType}",
-            "name": "Vidya Groups - \${title}",
-            "description": "\${desc}",
-            "areaServed": "\${location}",
-            "telephone": "+91-9999993069"
-          }`}
-        </script>
+        <link rel="canonical" href={canonicalUrl} />
+
+        <script type="application/ld+json">{schemaJson}</script>
       </Helmet>
 
       {/* Hero */}
@@ -79,7 +83,7 @@ export default function LandingPage({ service, location }) {
           </p>
           <div className="hero-btns">
             <a href="#contact" className="btn-primary">Get Pricing Details ↓</a>
-            <a href="https://wa.me/919999993069" className="btn-outline">
+            <a href={`https://wa.me/${whatsappDigits}`} className="btn-outline">
               <MessageCircle size={18} style={{marginRight: 6}} /> WhatsApp Us
             </a>
           </div>

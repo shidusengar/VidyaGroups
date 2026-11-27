@@ -71,7 +71,7 @@ export default function Home() {
       <Helmet bodyAttributes={{ class: 'theme-home' }}>
         <title>Vidya Groups | Hostel, Mess, Library & Solar in Ghaziabad</title>
         <meta name="description" content="Vidya Groups offers top-rated boys PGs near colleges, homely tiffin services, peaceful study libraries, and expert solar panel installation in Ghaziabad/NCR." />
-        <link rel="canonical" href="https://vidyagroups.com/" />
+        <link rel="canonical" href="https://vidyagroups.in/" />
         <meta property="og:title" content="Vidya Groups | Hostel, Mess, Library & Solar in Ghaziabad" />
         <meta property="og:description" content="Top-rated boys PGs, homely tiffin services, peaceful libraries, and expert solar panel installation in Ghaziabad." />
       </Helmet>

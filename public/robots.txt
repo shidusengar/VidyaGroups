@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://vidyagroups.com/sitemap.xml
+Sitemap: https://vidyagroups.in/sitemap.xml

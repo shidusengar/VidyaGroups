@@ -65,7 +65,7 @@ export default function Mess() {
       <Helmet bodyAttributes={{ class: 'theme-mess' }}>
         <title>Homely Food Tiffin & Mess Service near ABES, Crossings Republik</title>
         <meta name="description" content="Missing home food? Vidya Mess offers pure veg, hygienic tiffin and mess service near ABES College, Om Vihar and Crossings Republik, Ghaziabad." />
-        <link rel="canonical" href="https://vidyagroups.com/mess" />
+        <link rel="canonical" href="https://vidyagroups.in/mess" />
         <meta property="og:title" content="Homely Food Tiffin Service | Vidya Mess Ghaziabad" />
         <meta property="og:description" content="Pure veg, hygienic tiffin and mess service near ABES College, Om Vihar and Crossings Republik, Ghaziabad." />
         <script type="application/ld+json">

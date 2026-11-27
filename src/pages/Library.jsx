@@ -70,7 +70,7 @@ export default function Library() {
       <Helmet bodyAttributes={{ class: 'theme-library' }}>
         <title>UPSC/SSC Study Library near ABES & Crossings Republik | Vidya Library</title>
         <meta name="description" content="Peaceful 24x7 study library near ABES College, Om Vihar and Crossings Republik. Best reading room for UPSC, SSC, and college students with free WiFi & AC." />
-        <link rel="canonical" href="https://vidyagroups.com/library" />
+        <link rel="canonical" href="https://vidyagroups.in/library" />
         <meta property="og:title" content="Vidya Library | Peaceful Study Room in Ghaziabad" />
         <meta property="og:description" content="Peaceful 24x7 study library near ABES College, Om Vihar and Crossings Republik." />
         <script type="application/ld+json">
