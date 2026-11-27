@@ -12,6 +12,7 @@ import {
   QrCode,
   RefreshCw,
   Sparkles,
+  Upload,
   UserPlus,
 } from 'lucide-react';
 import {
@@ -29,6 +30,32 @@ import {
 import '../styles/library-lms.css';
 
 const COUPON_STORAGE_KEY = 'vidya_online_coupon_v1';
+
+function compressProofImage(file, maxDim = 550) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read screenshot file.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image format. Please choose PNG or JPG.'));
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.78));
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 const COURSE_OPTIONS = [
   'UPSC Aspirant',
@@ -65,6 +92,7 @@ export default function LibraryRegistrationForm({
   const [renewalDismissed, setRenewalDismissed] = useState(false);
   const [renewalPlanOverride, setRenewalPlanOverride] = useState('');
   const [renewalUtr, setRenewalUtr] = useState('');
+  const [renewalScreenshot, setRenewalScreenshot] = useState('');
   const [renewalBusy, setRenewalBusy] = useState(false);
   const [renewalSubmitted, setRenewalSubmitted] = useState(false);
 
@@ -111,8 +139,9 @@ export default function LibraryRegistrationForm({
     seatNumber: '',
     lockerRequired: false,
     notes: '',
-    paymentMode: 'Paid via QR / UPI',
+    paymentMode: 'Will Pay at Library Desk / Counter',
     utr: '',
+    paymentScreenshot: '',
   });
 
   const activePlan = findPlan(settings, form.planId);
@@ -173,10 +202,11 @@ export default function LibraryRegistrationForm({
     try {
       const effectiveMode =
         overridePaymentMode ||
-        (settings.enableQrPaymentStep ? form.paymentMode : 'Pay at Library Counter');
+        (settings.enableQrPaymentStep ? form.paymentMode : 'Will Pay at Library Desk / Counter');
       const created = await submitStudentRegistration({
         ...form,
         paymentMode: effectiveMode,
+        paymentScreenshot: effectiveMode === 'Paid via QR / UPI' ? form.paymentScreenshot : '',
         couponCode: appliedCoupon?.code || '',
         couponDiscount: appliedCoupon?.discount || 0,
       });
@@ -204,13 +234,43 @@ export default function LibraryRegistrationForm({
     if (settings.enableQrPaymentStep) {
       setStep(2);
     } else {
-      await completeRegistration('Pay at Library Counter');
+      await completeRegistration('Will Pay at Library Desk / Counter');
     }
   };
 
   const handleStep2Submit = async (e) => {
     e.preventDefault();
+    if (form.paymentMode === 'Paid via QR / UPI') {
+      const rawUtr = form.utr.trim();
+      const cleanUtr = form.utr.replace(/\D/g, '');
+      if (rawUtr && cleanUtr.length !== 12) {
+        setError('UTR / UPI Reference number must be exactly 12 digits.');
+        return;
+      }
+      if (cleanUtr.length !== 12 && !form.paymentScreenshot) {
+        setError(
+          "Payment proof required: Enter a valid 12-digit UTR number OR upload your payment screenshot. If paying later at the desk, choose 'Will Pay at Library Desk / Counter'."
+        );
+        return;
+      }
+    }
     await completeRegistration();
+  };
+
+  const handleScreenshotUpload = async (e, isRenewal = false) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError('');
+    try {
+      const compressed = await compressProofImage(file, 550);
+      if (isRenewal) {
+        setRenewalScreenshot(compressed);
+      } else {
+        updateField('paymentScreenshot', compressed);
+      }
+    } catch (err) {
+      setError(err?.message || 'Could not process screenshot image.');
+    }
   };
 
   const resetForm = () => {
@@ -229,8 +289,9 @@ export default function LibraryRegistrationForm({
       seatNumber: '',
       lockerRequired: false,
       notes: '',
-      paymentMode: 'Paid via QR / UPI',
+      paymentMode: 'Will Pay at Library Desk / Counter',
       utr: '',
+      paymentScreenshot: '',
     });
   };
 
@@ -269,12 +330,23 @@ export default function LibraryRegistrationForm({
   const handleRenewalSubmit = async (e) => {
     e.preventDefault();
     if (!matchedRenewStudent) return;
+    const rawUtr = renewalUtr.trim();
+    const cleanUtr = renewalUtr.replace(/\D/g, '');
+    if (rawUtr && cleanUtr.length !== 12) {
+      setError('UTR / UPI Reference number must be exactly 12 digits.');
+      return;
+    }
+    if (cleanUtr.length !== 12 && !renewalScreenshot) {
+      setError('Payment proof required: Please enter a valid 12-digit UTR OR upload your payment screenshot.');
+      return;
+    }
     setRenewalBusy(true);
     setError('');
     try {
-      const utrText = renewalUtr.trim() || 'Paid via QR Link';
+      const utrText = cleanUtr.length === 12 ? cleanUtr : 'Screenshot Uploaded';
       await updateStudentDetails(matchedRenewStudent.id, {
         pendingRenewalUtr: utrText,
+        pendingRenewalScreenshot: renewalScreenshot,
         pendingRenewalPlanId: activeRenewalPlan.id,
         notes: `${matchedRenewStudent.notes ? `${matchedRenewStudent.notes} | ` : ''}Renewal UTR: ${utrText} (${activeRenewalPlan.name} ₹${renewalPayable})`,
       });
@@ -423,14 +495,48 @@ export default function LibraryRegistrationForm({
               )}
             </div>
 
-            <div className="lms-field" style={{ marginBottom: 16 }}>
-              <label>12-Digit UTR / Transaction Reference Number</label>
+            <div className="lms-field" style={{ marginBottom: 14 }}>
+              <label>12-Digit UTR / Transaction Ref No. * (or upload screenshot below)</label>
               <input
                 type="text"
-                placeholder="Enter UTR after UPI payment (or leave blank if paying at counter)"
+                placeholder="Enter 12-digit UTR number after UPI payment"
                 value={renewalUtr}
-                onChange={(e) => setRenewalUtr(e.target.value)}
+                onChange={(e) => {
+                  setError('');
+                  setRenewalUtr(e.target.value);
+                }}
               />
+            </div>
+
+            <div className="lms-field" style={{ marginBottom: 16 }}>
+              <label>Or Upload Payment Screenshot (PNG / JPG)</label>
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                <label className="lms-btn lms-btn-outline lms-btn-sm" style={{ cursor: 'pointer' }}>
+                  <Upload size={14} /> {renewalScreenshot ? 'Change Screenshot' : 'Upload Screenshot'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => handleScreenshotUpload(e, true)}
+                    style={{ display: 'none' }}
+                  />
+                </label>
+                {renewalScreenshot && (
+                  <>
+                    <img
+                      src={renewalScreenshot}
+                      alt="Renewal proof"
+                      style={{ height: 48, borderRadius: 6, border: '1px solid var(--border)' }}
+                    />
+                    <button
+                      type="button"
+                      className="lms-btn lms-btn-outline lms-btn-sm"
+                      onClick={() => setRenewalScreenshot('')}
+                    >
+                      Remove
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
 
             <button
@@ -814,7 +920,7 @@ export default function LibraryRegistrationForm({
 
           <div className="lms-form-grid">
             <div className="lms-form-full" style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-              {['Paid via QR / UPI', 'Will Pay at Library Counter'].map((mode) => (
+              {['Paid via QR / UPI', 'Will Pay at Library Desk / Counter'].map((mode) => (
                 <label
                   key={mode}
                   style={{
@@ -858,13 +964,43 @@ export default function LibraryRegistrationForm({
                   />
                 </div>
                 <div className="lms-field">
-                  <label>12-Digit UTR / Transaction Ref No. (Optional)</label>
+                  <label>12-Digit UTR / Ref No. * (or Screenshot below)</label>
                   <input
                     type="text"
                     placeholder="e.g. 432819044112"
                     value={form.utr}
                     onChange={(e) => updateField('utr', e.target.value)}
                   />
+                </div>
+                <div className="lms-field lms-form-full">
+                  <label>Payment Screenshot (Mandatory if UTR is blank)</label>
+                  <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <label className="lms-btn lms-btn-outline lms-btn-sm" style={{ cursor: 'pointer' }}>
+                      <Upload size={14} /> {form.paymentScreenshot ? 'Change Screenshot' : 'Upload Payment Screenshot'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handleScreenshotUpload(e, false)}
+                        style={{ display: 'none' }}
+                      />
+                    </label>
+                    {form.paymentScreenshot && (
+                      <>
+                        <img
+                          src={form.paymentScreenshot}
+                          alt="Payment proof"
+                          style={{ height: 54, borderRadius: 6, border: '1px solid var(--border)' }}
+                        />
+                        <button
+                          type="button"
+                          className="lms-btn lms-btn-outline lms-btn-sm"
+                          onClick={() => updateField('paymentScreenshot', '')}
+                        >
+                          Remove
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
               </>
             )}

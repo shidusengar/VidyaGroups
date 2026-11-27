@@ -11,6 +11,7 @@ import {
   Download,
   Edit3,
   ExternalLink,
+  Eye,
   IndianRupee,
   Lock,
   LogOut,
@@ -136,6 +137,7 @@ export default function LibraryAdmin() {
   const [toastMsg, setToastMsg] = useState('');
   const [sendingBulk, setSendingBulk] = useState(false);
   const [qrModalStudent, setQrModalStudent] = useState(null);
+  const [previewScreenshot, setPreviewScreenshot] = useState(null);
 
   // Modal state: { type: 'walkin' | 'approve' | 'renew' | 'edit' | 'rejoin', student?: object, presetSeat?: string }
   const [modal, setModal] = useState(null);
@@ -555,7 +557,10 @@ export default function LibraryAdmin() {
                 <IndianRupee size={20} color="#16a34a" />
                 <div className="lms-kpi-num">₹{metrics.monthlyCollection.toLocaleString('en-IN')}</div>
                 <div className="lms-kpi-label">Monthly Collection</div>
-                <div className="lms-kpi-sub">Current month total</div>
+                <div className="lms-kpi-sub">
+                  UPI: ₹{(metrics.monthlyUpiCollection || 0).toLocaleString('en-IN')} · Cash: ₹
+                  {(metrics.monthlyCashCollection || 0).toLocaleString('en-IN')}
+                </div>
               </button>
             </div>
 
@@ -658,6 +663,35 @@ export default function LibraryAdmin() {
                                     Renewal UTR: {st.pendingRenewalUtr}
                                   </div>
                                 )}
+                                {(st.paymentScreenshot || st.pendingRenewalScreenshot) && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPreviewScreenshot({
+                                        name: st.name,
+                                        regId: st.regId,
+                                        utr: st.pendingRenewalUtr || st.utr,
+                                        src: st.pendingRenewalScreenshot || st.paymentScreenshot,
+                                      })
+                                    }
+                                    style={{
+                                      marginTop: 4,
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 4,
+                                      fontSize: 11,
+                                      fontWeight: 700,
+                                      color: '#1d4ed8',
+                                      background: '#eff6ff',
+                                      border: '1px solid #bfdbfe',
+                                      padding: '2px 8px',
+                                      borderRadius: 999,
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    <Eye size={11} /> View Payment Screenshot
+                                  </button>
+                                )}
                               </td>
                               <td>
                                 <div style={{ fontWeight: 700 }}>
@@ -670,6 +704,11 @@ export default function LibraryAdmin() {
                                 <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                                   Fee ₹{st.planPrice} · Paid ₹{st.totalPaid}
                                 </div>
+                                {st.balanceDue > 0 && (
+                                  <div style={{ fontSize: 11, color: '#b91c1c', fontWeight: 700 }}>
+                                    Balance Pending: ₹{st.balanceDue}
+                                  </div>
+                                )}
                                 {st.couponDiscount > 0 && (
                                   <div style={{ fontSize: 11, color: '#166534', fontWeight: 600 }}>
                                     Coupon {st.couponCode}: -₹{st.couponDiscount}
@@ -1073,6 +1112,13 @@ export default function LibraryAdmin() {
           onSaved={(msg) => {
             showToast(msg);
           }}
+        />
+      )}
+
+      {previewScreenshot && (
+        <ScreenshotPreviewModal
+          info={previewScreenshot}
+          onClose={() => setPreviewScreenshot(null)}
         />
       )}
     </div>
@@ -1721,12 +1767,25 @@ function StudentActionModal({
   const [customFee, setCustomFee] = useState(
     String(st.planPrice || defaultPlan.price)
   );
-  const [amountPaid, setAmountPaid] = useState(
-    st.amountPaid !== undefined && modal.type === 'approve'
-      ? String(st.amountPaid || st.planPrice || defaultPlan.price)
-      : String(st.planPrice || defaultPlan.price)
-  );
-  const [paymentMode, setPaymentMode] = useState(st.paymentMode || 'QR / UPI');
+  const hasPaymentProof = Boolean(st.utr || st.paymentScreenshot);
+  const rawModeLower = String(st.paymentMode || '').toLowerCase();
+  const normalizedInitialMode =
+    rawModeLower.includes('cash') || rawModeLower.includes('counter') || rawModeLower.includes('desk')
+      ? 'Cash / Counter'
+      : 'QR / UPI';
+
+  const [amountPaid, setAmountPaid] = useState(() => {
+    if (modal.type === 'approve') {
+      return rawModeLower.includes('qr') && hasPaymentProof
+        ? String(st.planPrice || defaultPlan.price)
+        : '0';
+    }
+    if (modal.type === 'edit') {
+      return String(st.lastPaymentAmount ?? st.totalPaid ?? 0);
+    }
+    return String(st.planPrice || defaultPlan.price);
+  });
+  const [paymentMode, setPaymentMode] = useState(normalizedInitialMode);
   const [utr, setUtr] = useState(st.utr || '');
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
@@ -1738,6 +1797,15 @@ function StudentActionModal({
     setAmountPaid(String(plan.price));
     if (modal.type === 'walkin') {
       setExpiryDate(addDaysISO(startDate, plan.durationDays));
+    }
+  };
+
+  const handleCustomFeeChange = (nextVal) => {
+    setCustomFee(nextVal);
+    if (modal.type === 'walkin' || modal.type === 'renew') {
+      setAmountPaid(nextVal);
+    } else if (modal.type === 'approve' && Number(amountPaid) > 0) {
+      setAmountPaid(nextVal);
     }
   };
 
@@ -1795,8 +1863,10 @@ function StudentActionModal({
           startDate,
           expiryDate,
           planPrice: Number(customFee) > 0 ? Number(customFee) : st.planPrice,
+          adjustedCyclePaid: amountPaid,
+          paymentMode,
         });
-        onDone(`Updated details for ${name}.`);
+        onDone(`Updated details & collection for ${name}.`);
       } else if (modal.type === 'rejoin') {
         await rejoinLibraryStudent(st.id, {
           seatNumber,
@@ -1842,6 +1912,40 @@ function StudentActionModal({
         </div>
 
         {err && <div className="lms-error">{err}</div>}
+
+        {modal.type === 'approve' && (
+          <div
+            style={{
+              background: hasPaymentProof ? '#f0fdf4' : '#fffbeb',
+              border: hasPaymentProof ? '1px solid #bbf7d0' : '1px solid #fcd34d',
+              borderRadius: 10,
+              padding: 12,
+              marginBottom: 14,
+              fontSize: 12,
+              lineHeight: 1.5,
+            }}
+          >
+            <div>
+              <strong>Student Selected:</strong> {st.paymentMode || 'Desk / Counter'}
+              {st.claimedAmount ? ` · Claimed ₹${st.claimedAmount}` : ''}
+              {st.utr ? ` · UTR: ${st.utr}` : ''}
+            </div>
+            {!hasPaymentProof && (
+              <div style={{ color: '#92400e', marginTop: 4 }}>
+                No QR payment proof attached — Amount Received defaults to <strong>₹0</strong> unless you collected Cash / verified payment right now.
+              </div>
+            )}
+            {st.paymentScreenshot && (
+              <div style={{ marginTop: 8 }}>
+                <img
+                  src={st.paymentScreenshot}
+                  alt="Student payment proof"
+                  style={{ maxHeight: 170, borderRadius: 8, border: '1px solid var(--border)' }}
+                />
+              </div>
+            )}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit}>
           <div className="lms-form-grid">
@@ -1936,30 +2040,31 @@ function StudentActionModal({
                 type="number"
                 min="1"
                 value={customFee}
-                onChange={(e) => setCustomFee(e.target.value)}
+                onChange={(e) => handleCustomFeeChange(e.target.value)}
               />
             </div>
 
-            {modal.type !== 'edit' && (
-              <>
-                <div className="lms-field">
-                  <label>Amount Received (₹)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={amountPaid}
-                    onChange={(e) => setAmountPaid(e.target.value)}
-                  />
-                </div>
-                <div className="lms-field">
-                  <label>Payment Mode</label>
-                  <select value={paymentMode} onChange={(e) => setPaymentMode(e.target.value)}>
-                    <option>QR / UPI</option>
-                    <option>Cash / Counter</option>
-                  </select>
-                </div>
-              </>
-            )}
+            <div className="lms-field">
+              <label>
+                {modal.type === 'edit'
+                  ? 'Actual Amount Paid in Current Cycle (₹)'
+                  : 'Amount Received Now (₹)'}
+              </label>
+              <input
+                type="number"
+                min="0"
+                value={amountPaid}
+                onChange={(e) => setAmountPaid(e.target.value)}
+              />
+            </div>
+
+            <div className="lms-field">
+              <label>Payment Mode</label>
+              <select value={paymentMode} onChange={(e) => setPaymentMode(e.target.value)}>
+                <option value="QR / UPI">QR / UPI (Direct to Owner Bank)</option>
+                <option value="Cash / Counter">Cash / Counter (Desk Collection)</option>
+              </select>
+            </div>
 
             {modal.type === 'approve' && (
               <div className="lms-field lms-form-full">
@@ -2089,6 +2194,40 @@ function StudentQrModal({ student, settings, onClose, onSendReminder, onSaved })
           >
             <Send size={14} /> Send Reminder + QR on WhatsApp
           </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ScreenshotPreviewModal({ info, onClose }) {
+  return (
+    <div className="lms-modal-backdrop" onClick={onClose}>
+      <div className="lms-modal" onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <div>
+            <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 19 }}>
+              Payment Proof: {info.name}
+            </h3>
+            <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              {info.regId}
+              {info.utr ? ` · UTR: ${info.utr}` : ''}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}
+          >
+            <X size={20} />
+          </button>
+        </div>
+        <div style={{ textAlign: 'center', background: 'var(--off-white)', padding: 12, borderRadius: 10, border: '1px solid var(--border)' }}>
+          <img
+            src={info.src}
+            alt={`Payment screenshot from ${info.name}`}
+            style={{ maxWidth: '100%', maxHeight: '65vh', borderRadius: 8 }}
+          />
         </div>
       </div>
     </div>

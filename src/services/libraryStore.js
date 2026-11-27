@@ -163,19 +163,30 @@ export function enrichStudent(student, settings = DEFAULT_LIBRARY_SETTINGS) {
     daysNote = `${daysRemaining} days left`;
   }
 
+  const planPrice = Number(student.planPrice ?? planObj.price);
   const totalPaid = Array.isArray(student.payments)
     ? student.payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0)
     : Number(student.amountPaid) || 0;
+  const lastPaymentAmount =
+    Array.isArray(student.payments) && student.payments.length > 0
+      ? Number(student.payments[student.payments.length - 1].amount) || 0
+      : 0;
+  const balanceDue =
+    student.lifecycleStatus === 'active'
+      ? Math.max(0, planPrice - lastPaymentAmount)
+      : 0;
 
   return {
     ...student,
     planObj,
     planName: student.planName || planObj.name,
-    planPrice: Number(student.planPrice ?? planObj.price),
+    planPrice,
     daysRemaining,
     computedStatus,
     daysNote,
     totalPaid,
+    lastPaymentAmount,
+    balanceDue,
     remindedToday: student.lastReminderDate === today,
     formattedStartDate: formatDateDisplay(student.startDate),
     formattedExpiryDate: formatDateDisplay(student.expiryDate),
@@ -192,6 +203,8 @@ export function computeDashboardMetrics(enrichedStudents, settings = DEFAULT_LIB
   let pending = 0;
   let left = 0;
   let monthlyCollection = 0;
+  let monthlyUpiCollection = 0;
+  let monthlyCashCollection = 0;
   let estimatedDueAmount = 0;
 
   const occupiedSeats = {};
@@ -210,6 +223,10 @@ export function computeDashboardMetrics(enrichedStudents, settings = DEFAULT_LIB
       left += 1;
     }
 
+    if (st.computedStatus === 'active' && st.balanceDue > 0) {
+      estimatedDueAmount += st.balanceDue;
+    }
+
     if (st.lifecycleStatus !== 'left' && st.seatNumber) {
       occupiedSeats[st.seatNumber] = st;
     }
@@ -217,7 +234,14 @@ export function computeDashboardMetrics(enrichedStudents, settings = DEFAULT_LIB
     if (Array.isArray(st.payments)) {
       for (const p of st.payments) {
         if (typeof p.date === 'string' && p.date.startsWith(currentMonth)) {
-          monthlyCollection += Number(p.amount) || 0;
+          const amt = Number(p.amount) || 0;
+          monthlyCollection += amt;
+          const m = String(p.mode || '').toLowerCase();
+          if (m.includes('cash') || m.includes('counter') || m.includes('desk')) {
+            monthlyCashCollection += amt;
+          } else {
+            monthlyUpiCollection += amt;
+          }
         }
       }
     }
@@ -238,6 +262,8 @@ export function computeDashboardMetrics(enrichedStudents, settings = DEFAULT_LIB
     occupiedCount,
     availableSeatsCount,
     monthlyCollection,
+    monthlyUpiCollection,
+    monthlyCashCollection,
     estimatedDueAmount,
   };
 }
@@ -724,9 +750,8 @@ export async function submitStudentRegistration(formData) {
   const discount = Math.max(0, Math.min(100, Math.round(Number(formData.couponDiscount) || 0)));
   const finalPrice = Math.max(1, plan.price - discount);
   const effectiveMode =
-    formData.paymentMode ||
-    (settings.enableQrPaymentStep ? 'Pay at Library Counter' : 'Pay at Library Counter');
-  const amountPaid = effectiveMode === 'Paid via QR / UPI' ? finalPrice : 0;
+    formData.paymentMode || 'Will Pay at Library Desk / Counter';
+  const claimedAmount = effectiveMode === 'Paid via QR / UPI' ? finalPrice : 0;
 
   const student = {
     id: generateId(),
@@ -749,7 +774,9 @@ export async function submitStudentRegistration(formData) {
     lifecycleStatus: 'pending',
     paymentMode: effectiveMode,
     utr: String(formData.utr || '').trim(),
-    amountPaid,
+    paymentScreenshot: String(formData.paymentScreenshot || ''),
+    claimedAmount,
+    amountPaid: 0,
     payments: [],
     lastReminderDate: '',
     reminderCount: 0,
@@ -827,8 +854,15 @@ export async function approveStudentRegistration(
   const effectiveExpiry = addDaysISO(effectiveStart, plan.durationDays);
   const effectivePrice =
     Number(customFee) > 0 ? Number(customFee) : Number(existing.planPrice || plan.price);
-  const paidNum = Number(amountPaid ?? existing.amountPaid ?? effectivePrice) || 0;
-  const effectiveMode = paymentMode || existing.paymentMode || 'QR / UPI';
+  const paidNum =
+    amountPaid !== undefined && amountPaid !== ''
+      ? Math.max(0, Number(amountPaid) || 0)
+      : 0;
+  const rawMode = String(paymentMode || existing.paymentMode || 'QR / UPI').toLowerCase();
+  const effectiveMode =
+    rawMode.includes('cash') || rawMode.includes('counter') || rawMode.includes('desk')
+      ? 'Cash / Counter'
+      : 'QR / UPI';
 
   const payments = Array.isArray(existing.payments) ? [...existing.payments] : [];
   if (paidNum > 0) {
@@ -973,16 +1007,54 @@ export async function updateStudentDetails(studentId, patch) {
   const existing = await getStudentById(studentId);
   if (!existing) throw new Error('Student record not found');
 
+  const { adjustedCyclePaid, ...restPatch } = patch;
+  let nextPayments = Array.isArray(existing.payments) ? [...existing.payments] : [];
+  let nextAmountPaid = existing.amountPaid;
+  let nextMode = restPatch.paymentMode || existing.paymentMode;
+
+  if (adjustedCyclePaid !== undefined && adjustedCyclePaid !== '') {
+    const correctedAmt = Math.max(0, Number(adjustedCyclePaid) || 0);
+    const modeRaw = String(nextMode || 'Cash / Counter').toLowerCase();
+    nextMode =
+      modeRaw.includes('cash') || modeRaw.includes('counter') || modeRaw.includes('desk')
+        ? 'Cash / Counter'
+        : 'QR / UPI';
+
+    if (nextPayments.length > 0) {
+      if (correctedAmt === 0) {
+        nextPayments.pop();
+      } else {
+        nextPayments[nextPayments.length - 1] = {
+          ...nextPayments[nextPayments.length - 1],
+          amount: correctedAmt,
+          mode: nextMode,
+          note: 'Adjusted by Admin',
+        };
+      }
+    } else if (correctedAmt > 0) {
+      nextPayments.push({
+        date: getTodayISO(),
+        amount: correctedAmt,
+        mode: nextMode,
+        note: 'Recorded by Admin',
+      });
+    }
+    nextAmountPaid = correctedAmt;
+  }
+
   const updated = {
     ...existing,
-    ...patch,
+    ...restPatch,
+    paymentMode: nextMode,
+    payments: nextPayments,
+    amountPaid: nextAmountPaid,
     planPrice:
-      patch.planPrice !== undefined && Number(patch.planPrice) > 0
-        ? Number(patch.planPrice)
+      restPatch.planPrice !== undefined && Number(restPatch.planPrice) > 0
+        ? Number(restPatch.planPrice)
         : existing.planPrice,
     phone:
-      patch.phone !== undefined
-        ? String(patch.phone).replace(/\D/g, '').slice(-10)
+      restPatch.phone !== undefined
+        ? String(restPatch.phone).replace(/\D/g, '').slice(-10)
         : existing.phone,
   };
 
