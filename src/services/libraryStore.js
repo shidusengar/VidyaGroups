@@ -1030,8 +1030,12 @@ export async function updateStudentDetails(studentId, patch) {
   const existing = await getStudentById(studentId);
   if (!existing) throw new Error('Student record not found');
 
-  const { adjustedCyclePaid, ...restPatch } = patch;
-  let nextPayments = Array.isArray(existing.payments) ? [...existing.payments] : [];
+  const { adjustedCyclePaid, paymentsOverride, ...restPatch } = patch;
+  let nextPayments = Array.isArray(paymentsOverride)
+    ? [...paymentsOverride]
+    : Array.isArray(existing.payments)
+      ? [...existing.payments]
+      : [];
   let nextAmountPaid = existing.amountPaid;
   let nextMode = restPatch.paymentMode || existing.paymentMode;
 

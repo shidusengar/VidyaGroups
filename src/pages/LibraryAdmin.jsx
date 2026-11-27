@@ -702,8 +702,14 @@ export default function LibraryAdmin() {
                               <td>
                                 <div style={{ fontWeight: 600 }}>{st.planName}</div>
                                 <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                                  Fee ₹{st.planPrice} · Paid ₹{st.totalPaid}
+                                  Plan Fee: ₹{st.planPrice} · Paid: ₹
+                                  {st.computedStatus === 'pending' ? 0 : st.lastPaymentAmount}
                                 </div>
+                                {Array.isArray(st.payments) && st.payments.length > 1 && (
+                                  <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                                    All-time total ({st.payments.length} payments): ₹{st.totalPaid}
+                                  </div>
+                                )}
                                 {st.balanceDue > 0 && (
                                   <div style={{ fontSize: 11, color: '#b91c1c', fontWeight: 700 }}>
                                     Balance Pending: ₹{st.balanceDue}
@@ -1788,8 +1794,18 @@ function StudentActionModal({
   });
   const [paymentMode, setPaymentMode] = useState(normalizedInitialMode);
   const [utr, setUtr] = useState(st.utr || '');
+  const [editablePayments, setEditablePayments] = useState(() =>
+    Array.isArray(st.payments) ? [...st.payments] : []
+  );
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
+
+  const handleRemovePaymentEntry = (idx) => {
+    const next = editablePayments.filter((_, i) => i !== idx);
+    setEditablePayments(next);
+    const nextLast = next.length > 0 ? next[next.length - 1] : null;
+    setAmountPaid(String(nextLast ? Number(nextLast.amount) || 0 : 0));
+  };
 
   const handlePlanSelect = (nextPlanId) => {
     const plan = findPlan(settings, nextPlanId);
@@ -1864,6 +1880,7 @@ function StudentActionModal({
           startDate,
           expiryDate,
           planPrice: Number(customFee) > 0 ? Number(customFee) : st.planPrice,
+          paymentsOverride: editablePayments,
           adjustedCyclePaid: amountPaid,
           paymentMode,
         });
@@ -2071,6 +2088,53 @@ function StudentActionModal({
               <div className="lms-field lms-form-full">
                 <label>UTR / Payment Reference (if UPI)</label>
                 <input value={utr} onChange={(e) => setUtr(e.target.value)} placeholder="Optional UTR number" />
+              </div>
+            )}
+
+            {modal.type === 'edit' && editablePayments.length > 0 && (
+              <div
+                className="lms-form-full"
+                style={{
+                  background: 'var(--off-white)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 10,
+                  padding: 10,
+                }}
+              >
+                <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
+                  Recorded Payment Entries ({editablePayments.length})
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {editablePayments.map((p, idx) => (
+                    <div
+                      key={`${p.date}-${p.amount}-${idx}`}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        fontSize: 12,
+                        background: 'var(--white)',
+                        border: '1px solid var(--border)',
+                        borderRadius: 8,
+                        padding: '6px 10px',
+                      }}
+                    >
+                      <span>
+                        {p.date} · <strong>₹{p.amount}</strong> ({p.mode || 'UPI'})
+                      </span>
+                      <button
+                        type="button"
+                        className="lms-btn lms-btn-outline lms-btn-sm"
+                        style={{ color: '#b91c1c', padding: '3px 8px' }}
+                        onClick={() => handleRemovePaymentEntry(idx)}
+                        title="Remove duplicate/wrong entry"
+                      >
+                        <Trash2 size={12} /> Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 
