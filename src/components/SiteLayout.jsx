@@ -1,22 +1,10 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect } from 'react';
 import { Outlet } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import Navbar from './Navbar';
 import Footer from './Footer';
 import WhatsAppFloat from './WhatsAppFloat';
 import LibraryAdmin from '../pages/LibraryAdmin';
-
-const emptySubscribe = () => () => {};
-
-function useIsAdminHost() {
-  return useSyncExternalStore(
-    emptySubscribe,
-    () =>
-      typeof window !== 'undefined' &&
-      window.location.hostname.toLowerCase().startsWith('admin.'),
-    () => false
-  );
-}
 
 export function AdminRouteGate() {
   useEffect(() => {
@@ -27,11 +15,17 @@ export function AdminRouteGate() {
     }
   }, []);
 
-  return <LibraryAdmin />;
+  return (
+    <HelmetProvider>
+      <LibraryAdmin />
+    </HelmetProvider>
+  );
 }
 
 export function SiteLayout() {
-  const isAdminHost = useIsAdminHost();
+  const isAdminHost =
+    typeof window !== 'undefined' &&
+    window.location.hostname.toLowerCase().startsWith('admin.');
 
   if (isAdminHost) {
     return (

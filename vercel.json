@@ -14,6 +14,16 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/((?!assets/|favicon|logo|icons|static-loader).*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "admin\\.vidyagroups\\.in"
+        }
+      ],
+      "destination": "/library-admin.html"
+    },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

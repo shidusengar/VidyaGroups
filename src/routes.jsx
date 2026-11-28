@@ -20,7 +20,6 @@ export const routes = [
       { path: 'mess', element: <Mess /> },
       { path: 'library', element: <Library /> },
       { path: 'library-register', element: <LibraryRegister /> },
-      { path: 'library-admin', element: <AdminRouteGate /> },
       { path: 'contact', element: <Contact /> },
 
       // SEO Landing Pages
@@ -40,5 +39,9 @@ export const routes = [
       { path: 'solar-company-in-meerut', element: <LandingPage service="solar" location="Meerut" /> },
 
     ],
+  },
+  {
+    path: '/library-admin',
+    element: <AdminRouteGate />,
   },
 ];

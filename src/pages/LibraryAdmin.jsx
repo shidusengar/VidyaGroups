@@ -123,7 +123,6 @@ export default function LibraryAdmin() {
   });
 
   const [adminUser, setAdminUser] = useState(null);
-  const [authChecking, setAuthChecking] = useState(true);
 
   // Login inputs & security states
   const [loginEmail, setLoginEmail] = useState('');
@@ -152,7 +151,6 @@ export default function LibraryAdmin() {
     const unsubStore = subscribeLibraryStore((snap) => setStoreState(snap));
     const unsubAuth = subscribeLibraryAuth((user) => {
       setAdminUser(user);
-      setAuthChecking(false);
     });
     return () => {
       unsubStore();
@@ -342,28 +340,8 @@ export default function LibraryAdmin() {
 
       <div className="lms-admin-container">
         {!isAuthenticated ? (
-          authChecking ? (
-            <div className="lms-auth-shell">
-              <div className="lms-auth-card" style={{ padding: '44px 28px', textAlign: 'center' }}>
-                <VidyaLogo size={52} variant="hero" />
-                <h2
-                  style={{
-                    fontFamily: "'Playfair Display', serif",
-                    fontSize: 20,
-                    color: 'var(--text-dark)',
-                    marginTop: 16,
-                  }}
-                >
-                  Verifying Secure Session...
-                </h2>
-                <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 6 }}>
-                  Connecting to Vidya Library Admin Portal
-                </p>
-              </div>
-            </div>
-          ) : (
-            <div className="lms-auth-shell">
-              <div className="lms-auth-card">
+          <div className="lms-auth-shell">
+            <div className="lms-auth-card">
                 <div className="lms-auth-header">
                   <VidyaLogo size={56} variant="hero" />
                   <h1
@@ -505,10 +483,9 @@ export default function LibraryAdmin() {
                       ← Back to Vidya Library Page
                     </a>
                   </div>
-                </div>
               </div>
             </div>
-          )
+          </div>
         ) : (
           <>
             {/* ── Top Bar ── */}

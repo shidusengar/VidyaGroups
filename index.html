@@ -51,6 +51,24 @@
 
       gtag('config', 'G-VDPF51S222');
     </script>
+
+    <!-- ── Instant Admin Subdomain Guard (prevents public Home flash before JS loads) ── -->
+    <script>
+      if (typeof window !== 'undefined' && window.location.hostname.toLowerCase().startsWith('admin.')) {
+        document.documentElement.classList.add('is-admin-host');
+      }
+    </script>
+    <style>
+      html.is-admin-host #root > nav,
+      html.is-admin-host #root > footer,
+      html.is-admin-host #root > .whatsapp-float,
+      html.is-admin-host #root > div:not(.lms-admin-shell) {
+        display: none !important;
+      }
+      html.is-admin-host body {
+        background: #f8fafc;
+      }
+    </style>
   </head>
 
   <body>
