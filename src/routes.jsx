@@ -1,9 +1,5 @@
 import LandingPage from './pages/LandingPage';
-import { Outlet } from 'react-router-dom';
-import { HelmetProvider } from 'react-helmet-async';
-import Navbar        from './components/Navbar';
-import Footer        from './components/Footer';
-import WhatsAppFloat from './components/WhatsAppFloat';
+import { AdminRouteGate, SiteLayout } from './components/SiteLayout';
 
 import Home            from './pages/Home';
 import Solar           from './pages/Solar';
@@ -11,24 +7,12 @@ import Hostel          from './pages/Hostel';
 import Mess            from './pages/Mess';
 import Library         from './pages/Library';
 import LibraryRegister from './pages/LibraryRegister';
-import LibraryAdmin    from './pages/LibraryAdmin';
 import Contact         from './pages/Contact';
-
-export function Layout() {
-  return (
-    <HelmetProvider>
-      <Navbar />
-      <Outlet />
-      <Footer />
-      <WhatsAppFloat />
-    </HelmetProvider>
-  );
-}
 
 export const routes = [
   {
     path: '/',
-    element: <Layout />,
+    element: <SiteLayout />,
     children: [
       { index: true, element: <Home /> },
       { path: 'solar', element: <Solar /> },
@@ -36,7 +20,7 @@ export const routes = [
       { path: 'mess', element: <Mess /> },
       { path: 'library', element: <Library /> },
       { path: 'library-register', element: <LibraryRegister /> },
-      { path: 'library-admin', element: <LibraryAdmin /> },
+      { path: 'library-admin', element: <AdminRouteGate /> },
       { path: 'contact', element: <Contact /> },
 
       // SEO Landing Pages

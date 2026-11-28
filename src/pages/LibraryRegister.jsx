@@ -38,8 +38,8 @@ export default function LibraryRegister() {
             >
               <ArrowLeft size={16} /> Back to Vidya Library
             </Link>
-            <Link
-              to="/library-admin"
+            <a
+              href="https://admin.vidyagroups.in"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -55,7 +55,7 @@ export default function LibraryRegister() {
               }}
             >
               <ShieldCheck size={14} /> Owner Dashboard
-            </Link>
+            </a>
           </div>
 
           <div className="hero-badge" style={{ marginBottom: 12 }}>

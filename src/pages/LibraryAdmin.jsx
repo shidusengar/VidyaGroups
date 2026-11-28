@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   Armchair,
@@ -499,12 +498,12 @@ export default function LibraryAdmin() {
                     <ShieldCheck size={13} color="#16a34a" /> Restricted Access · Authorized Admin Only
                   </div>
                   <div style={{ marginTop: 8 }}>
-                    <Link
-                      to="/library"
+                    <a
+                      href="https://www.vidyagroups.in/library"
                       style={{ fontSize: 12, color: 'var(--library-color)', fontWeight: 600 }}
                     >
                       ← Back to Vidya Library Page
-                    </Link>
+                    </a>
                   </div>
                 </div>
               </div>
@@ -546,9 +545,9 @@ export default function LibraryAdmin() {
                 >
                   <Plus size={16} /> Add Walk-in Student
                 </button>
-                <Link to="/library-register" className="lms-btn lms-btn-outline">
+                <a href="https://www.vidyagroups.in/library-register" className="lms-btn lms-btn-outline">
                   <ExternalLink size={15} /> Registration Form
-                </Link>
+                </a>
                 <button
                   type="button"
                   className="lms-btn lms-btn-outline"

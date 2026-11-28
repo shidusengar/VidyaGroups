@@ -412,9 +412,9 @@ export default function Library() {
               <Link to="/library-register" className="lms-btn lms-btn-outline lms-btn-sm">
                 <UserPlus size={14} /> Full Registration Page
               </Link>
-              <Link to="/library-admin" className="lms-btn lms-btn-outline lms-btn-sm">
+              <a href="https://admin.vidyagroups.in" className="lms-btn lms-btn-outline lms-btn-sm">
                 <ShieldCheck size={14} /> Owner Dashboard
-              </Link>
+              </a>
             </div>
           </div>
           <LibraryRegistrationForm

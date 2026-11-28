@@ -1,5 +1,18 @@
 {
   "cleanUrls": true,
+  "redirects": [
+    {
+      "source": "/library-admin",
+      "has": [
+        {
+          "type": "host",
+          "value": "(www\\.)?vidyagroups\\.in"
+        }
+      ],
+      "destination": "https://admin.vidyagroups.in/",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     { "source": "/(.*)", "destination": "/index.html" }
   ]
