@@ -49,7 +49,7 @@ export default function LandingPage({ service, location }) {
 
   const title = data.getTitle(location);
   const desc = data.desc(location);
-  const canonicalUrl = `https://vidyagroups.in${pathname}`;
+  const canonicalUrl = `https://www.vidyagroups.in${pathname}`;
   const whatsappDigits = service === 'library' ? '919999893075' : '919999993069';
   const schemaJson = JSON.stringify({
     '@context': 'https://schema.org',

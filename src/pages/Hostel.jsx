@@ -78,7 +78,7 @@ export default function Hostel() {
       <Helmet bodyAttributes={{ class: 'theme-hostel' }}>
         <title>Best Boys PG & Hostel near ABES College, Om Vihar | Vidya Hostel Ghaziabad</title>
         <meta name="description" content="Looking for a boys PG near ABES College, Om Vihar, or Crossings Republik? Vidya Hostel offers safe rooms with home-cooked food in Indirapuram & Kaushambi NCR." />
-        <link rel="canonical" href="https://vidyagroups.in/hostel" />
+        <link rel="canonical" href="https://www.vidyagroups.in/hostel" />
         <meta property="og:title" content="Best Boys Hostel near ABES College | Vidya Hostel" />
         <meta property="og:description" content="Clean, safe boys PG near ABES College, Om Vihar & Crossings Republik with home-cooked food." />
         <script type="application/ld+json">

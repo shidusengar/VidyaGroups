@@ -12,7 +12,7 @@ export default function LibraryRegister() {
           name="description"
           content="Register online for Vidya Library 24x7 reading room in Ghaziabad. Pick your study seat, view membership validity, and generate your instant admission pass."
         />
-        <link rel="canonical" href="https://vidyagroups.in/library-register" />
+        <link rel="canonical" href="https://www.vidyagroups.in/library-register" />
       </Helmet>
 
       <section

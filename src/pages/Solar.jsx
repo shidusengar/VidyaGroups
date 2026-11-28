@@ -63,7 +63,7 @@ export default function Solar() {
       <Helmet bodyAttributes={{ class: 'theme-solar' }}>
         <title>Vidya Solar | Top Solar Rooftop Installation & Dealer in Ghaziabad NCR</title>
         <meta name="description" content="Expert solar panel installation in Ghaziabad. We handle Residential & Commercial solar rooftops, Net Metering, and PM Surya Ghar Subsidy Assistance." />
-        <link rel="canonical" href="https://vidyagroups.in/solar" />
+        <link rel="canonical" href="https://www.vidyagroups.in/solar" />
         <meta property="og:title" content="Vidya Solar | Top Solar Rooftop Installation in Ghaziabad" />
         <meta property="og:description" content="Expert solar panel installation in Ghaziabad. Residential, Commercial, Net Metering, and PM Surya Ghar Subsidy." />
         <script type="application/ld+json">

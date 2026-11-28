@@ -15,14 +15,14 @@ export default function Contact() {
       <Helmet bodyAttributes={{ class: 'theme-home' }}>
         <title>Contact Us | Vidya Groups Ghaziabad</title>
         <meta name="description" content="Get in touch with Vidya Groups for Hostel, Mess, Library, or Solar services in Ghaziabad. Find our office address, phone number, and Google Map location." />
-        <link rel="canonical" href="https://vidyagroups.in/contact" />
+        <link rel="canonical" href="https://www.vidyagroups.in/contact" />
         <script type="application/ld+json">
           {`{
             "@context": "https://schema.org",
             "@type": "Organization",
             "name": "Vidya Groups",
-            "url": "https://vidyagroups.in",
-            "logo": "https://vidyagroups.in/logo.png",
+            "url": "https://www.vidyagroups.in",
+            "logo": "https://www.vidyagroups.in/logo.png",
             "contactPoint": {
               "@type": "ContactPoint",
               "telephone": "+91-9999993069",

@@ -41,7 +41,7 @@ export const DEFAULT_LIBRARY_SETTINGS = {
   whatsappAccessToken: '',
   whatsappTemplateName: '',
   whatsappWebhookUrl: '',
-  renewalBaseUrl: 'https://vidyagroups.in/library-register',
+  renewalBaseUrl: 'https://www.vidyagroups.in/library-register',
   plans: [
     { id: 'monthly', name: 'Monthly (1 Month)', durationDays: 30, price: 1199 },
     { id: 'quarterly', name: '3 Months Plan', durationDays: 90, price: 2699 },
@@ -1260,7 +1260,7 @@ export function buildRenewalPaymentLink(student, settings = DEFAULT_LIBRARY_SETT
   const fallbackBase =
     typeof window !== 'undefined' && window.location?.origin
       ? `${window.location.origin}/library-register`
-      : 'https://vidyagroups.in/library-register';
+      : 'https://www.vidyagroups.in/library-register';
   const baseUrl = configuredBase || fallbackBase;
   const regId = student?.regId ? `?renew=${encodeURIComponent(student.regId)}` : '';
   return `${baseUrl}${regId}`;
