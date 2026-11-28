@@ -389,128 +389,147 @@
       @media print {
         @page {
           size: A4 portrait;
-          margin: 6mm;
+          margin: 5mm;
         }
         html,
         body {
+          width: 100%;
+          height: 283mm;
           background: #ffffff;
           padding: 0;
-          min-height: auto;
+          margin: 0;
+          min-height: 0;
+          overflow: hidden;
         }
         .no-print {
           display: none !important;
         }
         .poster-card {
+          width: 100%;
           max-width: 100%;
+          height: 282mm;
+          display: flex;
+          flex-direction: column;
           box-shadow: none;
-          border-width: 2.5px;
-          border-radius: 18px;
+          border-width: 3px;
+          border-radius: 20px;
           break-inside: avoid;
           page-break-inside: avoid;
         }
         .poster-header {
-          padding: 12px 18px 10px;
-          border-bottom-width: 3px;
+          padding: 18px 26px 16px;
+          border-bottom-width: 4px;
         }
         .brand-row {
-          margin-bottom: 5px;
+          margin-bottom: 8px;
         }
         .brand-logo {
-          width: 48px;
-          height: 48px;
+          width: 60px;
+          height: 60px;
         }
         .brand-title h1 {
-          font-size: 24px;
+          font-size: 30px;
         }
-        .header-pill {
-          margin-top: 2px;
-          padding: 3px 12px;
-          font-size: 10px;
-        }
-        .poster-body {
-          padding: 12px 18px;
-        }
-        .headline {
-          font-size: 23px;
-        }
-        .subheadline {
-          font-size: 12.5px;
-          margin-top: 3px;
-        }
-        .coupon-banner {
-          margin: 10px auto 12px;
-          padding: 9px 14px;
-        }
-        .coupon-tag {
-          margin-bottom: 3px;
-          font-size: 10px;
-        }
-        .coupon-title {
-          font-size: 18px;
-        }
-        .coupon-sub {
-          font-size: 11.5px;
-          margin-top: 2px;
-        }
-        .qr-frame {
-          padding: 10px 14px;
-          border-radius: 16px;
-        }
-        .qr-img {
-          width: 185px;
-          height: 185px;
-        }
-        .qr-caption {
-          margin-top: 8px;
-          padding: 4px 12px;
-          font-size: 10.5px;
-        }
-        .qr-url {
-          margin-top: 4px;
-          font-size: 11.5px;
-        }
-        .steps-grid {
-          margin-top: 12px;
-          gap: 8px;
-        }
-        .step-box {
-          padding: 8px 10px;
-          border-radius: 10px;
-        }
-        .step-num {
-          width: 20px;
-          height: 20px;
-          font-size: 11px;
-          margin-bottom: 4px;
-        }
-        .step-box h3 {
+        .brand-title p {
           font-size: 12px;
         }
+        .header-pill {
+          margin-top: 4px;
+          padding: 4px 14px;
+          font-size: 11px;
+        }
+        .poster-body {
+          flex: 1;
+          padding: 16px 26px 18px;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-evenly;
+          align-items: center;
+        }
+        .headline {
+          font-size: 30px;
+        }
+        .subheadline {
+          font-size: 14.5px;
+          margin-top: 4px;
+        }
+        .coupon-banner {
+          width: 100%;
+          margin: 10px 0;
+          padding: 13px 18px;
+        }
+        .coupon-tag {
+          margin-bottom: 5px;
+          font-size: 11px;
+        }
+        .coupon-title {
+          font-size: 22px;
+        }
+        .coupon-sub {
+          font-size: 13px;
+          margin-top: 3px;
+        }
+        .qr-frame {
+          padding: 16px 22px 14px;
+          border-radius: 20px;
+        }
+        .qr-img {
+          width: 240px;
+          height: 240px;
+        }
+        .qr-caption {
+          margin-top: 10px;
+          padding: 5px 16px;
+          font-size: 12px;
+        }
+        .qr-url {
+          margin-top: 6px;
+          font-size: 13.5px;
+        }
+        .steps-grid {
+          width: 100%;
+          margin-top: 10px;
+          gap: 10px;
+        }
+        .step-box {
+          padding: 11px 12px;
+          border-radius: 12px;
+        }
+        .step-num {
+          width: 22px;
+          height: 22px;
+          font-size: 12px;
+          margin-bottom: 5px;
+        }
+        .step-box h3 {
+          font-size: 13px;
+        }
         .step-box p {
-          font-size: 10.5px;
-          line-height: 1.35;
+          font-size: 11.5px;
+          line-height: 1.4;
         }
         .info-strips {
+          width: 100%;
           margin-top: 10px;
-          gap: 8px;
+          gap: 10px;
         }
         .info-panel {
-          padding: 8px 10px;
+          padding: 11px 14px;
         }
         .info-panel h4 {
-          font-size: 10px;
-          margin-bottom: 3px;
+          font-size: 11px;
+          margin-bottom: 5px;
         }
         .info-list {
-          font-size: 11px;
-          line-height: 1.45;
+          font-size: 12px;
+          line-height: 1.55;
         }
         .poster-footer {
-          padding: 10px 18px;
-          font-size: 11px;
+          padding: 14px 26px;
+          font-size: 12px;
         }
         .footer-phone {
-          font-size: 13.5px;
+          font-size: 15px;
         }
       }
     </style>
