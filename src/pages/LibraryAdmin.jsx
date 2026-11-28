@@ -49,6 +49,7 @@ import {
   findPlan,
   formatDateDisplay,
   getSeatLabels,
+  getShiftPlanPrice,
   getTodayISO,
   markStudentAsLeft,
   recordReminderSent,
@@ -899,9 +900,9 @@ export default function LibraryAdmin() {
                                     type="button"
                                     className="lms-btn lms-btn-outline lms-btn-sm"
                                     onClick={() => setModal({ type: 'edit', student: st })}
-                                    title="Edit student"
+                                    title="Edit student details or adjust fee"
                                   >
-                                    <Edit3 size={13} />
+                                    <Edit3 size={13} /> Edit Fee
                                   </button>
 
                                   {st.computedStatus === 'left' ? (
@@ -1926,9 +1927,12 @@ function StudentActionModal({
   const [expiryDate, setExpiryDate] = useState(
     st.expiryDate || addDaysISO(getTodayISO(), defaultPlan.durationDays)
   );
-  const [customFee, setCustomFee] = useState(
-    String(st.planPrice || defaultPlan.price)
-  );
+  const [customFee, setCustomFee] = useState(() => {
+    if (modal.type === 'walkin') {
+      return String(getShiftPlanPrice(defaultPlan, st.shift || LIBRARY_SHIFT_OPTIONS[0], { isOnlineForm: false }));
+    }
+    return String(st.planPrice || defaultPlan.price);
+  });
   const hasPaymentProof = Boolean(st.utr || st.paymentScreenshot);
   const rawModeLower = String(st.paymentMode || '').toLowerCase();
   const normalizedInitialMode =
@@ -1945,12 +1949,24 @@ function StudentActionModal({
     if (modal.type === 'edit') {
       return String(st.lastPaymentAmount ?? st.totalPaid ?? 0);
     }
+    if (modal.type === 'walkin') {
+      return String(getShiftPlanPrice(defaultPlan, st.shift || LIBRARY_SHIFT_OPTIONS[0], { isOnlineForm: false }));
+    }
     return String(st.planPrice || defaultPlan.price);
   });
   const [paymentMode, setPaymentMode] = useState(normalizedInitialMode);
   const [utr, setUtr] = useState(st.utr || '');
   const [editablePayments, setEditablePayments] = useState(() =>
     Array.isArray(st.payments) ? [...st.payments] : []
+  );
+  const [replaceAllPayments, setReplaceAllPayments] = useState(true);
+  const canAdjustInsteadOfRenew =
+    modal.type === 'renew' &&
+    (st.daysRemaining ?? 0) > 5 &&
+    Array.isArray(st.payments) &&
+    st.payments.length > 0;
+  const [renewActionMode, setRenewActionMode] = useState(() =>
+    canAdjustInsteadOfRenew ? 'adjust_current' : 'add_renewal'
   );
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
@@ -1965,16 +1981,30 @@ function StudentActionModal({
   const handlePlanSelect = (nextPlanId) => {
     const plan = findPlan(settings, nextPlanId);
     setPlanId(plan.id);
-    setCustomFee(String(plan.price));
-    setAmountPaid(String(plan.price));
+    const targetFee =
+      modal.type === 'walkin'
+        ? getShiftPlanPrice(plan, shift, { isOnlineForm: false })
+        : plan.price;
+    setCustomFee(String(targetFee));
+    setAmountPaid(String(targetFee));
     if (modal.type === 'walkin') {
       setExpiryDate(addDaysISO(startDate, plan.durationDays));
     }
   };
 
+  const handleWalkinShiftChange = (nextShift) => {
+    setShift(nextShift);
+    if (modal.type === 'walkin') {
+      const plan = findPlan(settings, planId);
+      const nextFee = getShiftPlanPrice(plan, nextShift, { isOnlineForm: false });
+      setCustomFee(String(nextFee));
+      setAmountPaid(String(nextFee));
+    }
+  };
+
   const handleCustomFeeChange = (nextVal) => {
     setCustomFee(nextVal);
-    if (modal.type === 'walkin' || modal.type === 'renew') {
+    if (modal.type === 'walkin' || modal.type === 'renew' || modal.type === 'edit') {
       setAmountPaid(nextVal);
     } else if (modal.type === 'approve' && Number(amountPaid) > 0) {
       setAmountPaid(nextVal);
@@ -2017,13 +2047,23 @@ function StudentActionModal({
         });
         onDone(`${st.name} approved and seat ${seatNumber || 'assigned'} activated!`);
       } else if (modal.type === 'renew') {
-        const updated = await renewStudentSubscription(st.id, {
-          planId,
-          customFee,
-          amountPaid,
-          paymentMode,
-        });
-        onDone(`${st.name} renewed till ${updated.formattedExpiryDate}!`);
+        if (renewActionMode === 'adjust_current') {
+          await updateStudentDetails(st.id, {
+            planPrice: Number(customFee) > 0 ? Number(customFee) : st.planPrice,
+            adjustedCyclePaid: amountPaid,
+            replaceAllPayments: true,
+            paymentMode,
+          });
+          onDone(`Adjusted current cycle fee for ${st.name} to ₹${amountPaid} (no duplicate entry).`);
+        } else {
+          const updated = await renewStudentSubscription(st.id, {
+            planId,
+            customFee,
+            amountPaid,
+            paymentMode,
+          });
+          onDone(`${st.name} renewed till ${updated.formattedExpiryDate}!`);
+        }
       } else if (modal.type === 'edit') {
         await updateStudentDetails(st.id, {
           name,
@@ -2037,6 +2077,7 @@ function StudentActionModal({
           planPrice: Number(customFee) > 0 ? Number(customFee) : st.planPrice,
           paymentsOverride: editablePayments,
           adjustedCyclePaid: amountPaid,
+          replaceAllPayments,
           paymentMode,
         });
         onDone(`Updated details & collection for ${name}.`);
@@ -2120,6 +2161,45 @@ function StudentActionModal({
           </div>
         )}
 
+        {canAdjustInsteadOfRenew && (
+          <div
+            style={{
+              background: '#fffbeb',
+              border: '1px solid #fcd34d',
+              borderRadius: 10,
+              padding: 12,
+              marginBottom: 14,
+              fontSize: 12,
+            }}
+          >
+            <div style={{ fontWeight: 700, color: '#92400e', marginBottom: 8 }}>
+              Student still has {st.daysRemaining} days left (already paid ₹{st.totalPaid}). What do you want to do?
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 600 }}>
+                <input
+                  type="radio"
+                  name="renewActionMode"
+                  checked={renewActionMode === 'adjust_current'}
+                  onChange={() => setRenewActionMode('adjust_current')}
+                  style={{ accentColor: 'var(--library-color)' }}
+                />
+                Adjust Current Month Fee (Replace ₹{st.totalPaid} with ₹{amountPaid || 0} — Do NOT add twice)
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 600 }}>
+                <input
+                  type="radio"
+                  name="renewActionMode"
+                  checked={renewActionMode === 'add_renewal'}
+                  onChange={() => setRenewActionMode('add_renewal')}
+                  style={{ accentColor: 'var(--library-color)' }}
+                />
+                Add Next Month Renewal (+₹{amountPaid || 0} new payment &amp; extend validity)
+              </label>
+            </div>
+          </div>
+        )}
+
         <form onSubmit={handleSubmit}>
           <div className="lms-form-grid">
             {(modal.type === 'walkin' || modal.type === 'edit') && (
@@ -2148,7 +2228,7 @@ function StudentActionModal({
                 </div>
                 <div className="lms-field">
                   <label>Shift</label>
-                  <select value={shift} onChange={(e) => setShift(e.target.value)}>
+                  <select value={shift} onChange={(e) => handleWalkinShiftChange(e.target.value)}>
                     {LIBRARY_SHIFT_OPTIONS.map((opt) => (
                       <option key={opt} value={opt}>
                         {opt}
@@ -2168,7 +2248,10 @@ function StudentActionModal({
                 <select value={planId} onChange={(e) => handlePlanSelect(e.target.value)}>
                   {settings.plans.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} — ₹{p.price}
+                      {p.name} — ₹
+                      {modal.type === 'walkin'
+                        ? getShiftPlanPrice(p, shift, { isOnlineForm: false })
+                        : p.price}
                     </option>
                   ))}
                 </select>
@@ -2260,6 +2343,26 @@ function StudentActionModal({
                   padding: 10,
                 }}
               >
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: '#991b1b',
+                    marginBottom: 8,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={replaceAllPayments}
+                    onChange={(e) => setReplaceAllPayments(e.target.checked)}
+                    style={{ width: 15, height: 15, accentColor: 'var(--library-color)' }}
+                  />
+                  Replace total paid history with ₹{amountPaid || 0} (fixes double-added fees)
+                </label>
                 <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
                   Recorded Payment Entries ({editablePayments.length})
                 </div>

@@ -18,10 +18,53 @@ const LEGACY_SHIFT_MAP = {
   '24×7 Full Access': 'Full Day (24 Hr)',
 };
 
+export const ONLINE_COUPON_MARKUP = 200;
+
+const SHIFT_BASE_PRICES = {
+  monthly: {
+    'Night (12 Hr)': 499,
+    'Morning (12 Hr)': 799,
+    'Full Day (24 Hr)': 1199,
+  },
+  quarterly: {
+    'Night (12 Hr)': 1349,
+    'Morning (12 Hr)': 2199,
+    'Full Day (24 Hr)': 2699,
+  },
+  halfyearly: {
+    'Night (12 Hr)': 2599,
+    'Morning (12 Hr)': 4199,
+    'Full Day (24 Hr)': 4999,
+  },
+};
+
 export function normalizeShiftLabel(rawShift) {
   const trimmed = String(rawShift || '').trim();
   if (!trimmed) return LIBRARY_SHIFT_OPTIONS[0];
   return LEGACY_SHIFT_MAP[trimmed] || trimmed;
+}
+
+export function getShiftPlanPrice(plan, shift, { isOnlineForm = false } = {}) {
+  const normalizedShift = normalizeShiftLabel(shift);
+  const planId = plan?.id || 'monthly';
+  const defaultFullDay = SHIFT_BASE_PRICES[planId]?.['Full Day (24 Hr)'] || Number(plan?.price) || 1199;
+  const shiftDefault = SHIFT_BASE_PRICES[planId]?.[normalizedShift];
+
+  let baseActualPrice;
+  if (plan?.shiftPrices && Number(plan.shiftPrices[normalizedShift]) > 0) {
+    baseActualPrice = Number(plan.shiftPrices[normalizedShift]);
+  } else if (shiftDefault) {
+    const configuredFull = Number(plan?.price) || defaultFullDay;
+    if (configuredFull !== defaultFullDay && defaultFullDay > 0) {
+      baseActualPrice = Math.max(1, Math.round((shiftDefault * configuredFull) / defaultFullDay));
+    } else {
+      baseActualPrice = shiftDefault;
+    }
+  } else {
+    baseActualPrice = Number(plan?.price) || 1199;
+  }
+
+  return isOnlineForm ? baseActualPrice + ONLINE_COUPON_MARKUP : baseActualPrice;
 }
 
 export const ALLOWED_ADMIN_EMAIL = 'vidyalibrary2026@gmail.com';
@@ -793,8 +836,10 @@ export async function submitStudentRegistration(formData) {
   const startDate = formData.startDate || getTodayISO();
   const expiryDate = addDaysISO(startDate, plan.durationDays);
 
+  const normalizedShift = normalizeShiftLabel(formData.shift);
+  const onlineBasePrice = getShiftPlanPrice(plan, normalizedShift, { isOnlineForm: true });
   const discount = Math.max(0, Math.min(200, Math.round(Number(formData.couponDiscount) || 0)));
-  const finalPrice = Math.max(1, plan.price - discount);
+  const finalPrice = Math.max(1, onlineBasePrice - discount);
   const effectiveMode =
     formData.paymentMode || 'Will Pay at Library Desk / Counter';
   const claimedAmount = effectiveMode === 'Paid via QR / UPI' ? finalPrice : 0;
@@ -806,10 +851,10 @@ export async function submitStudentRegistration(formData) {
     phone: String(formData.phone || '').replace(/\D/g, '').slice(-10),
     email: String(formData.email || '').trim(),
     course: formData.course || 'UPSC Aspirant',
-    shift: normalizeShiftLabel(formData.shift),
+    shift: normalizedShift,
     planId: plan.id,
     planName: plan.name,
-    basePlanPrice: plan.price,
+    basePlanPrice: onlineBasePrice,
     couponCode: discount > 0 ? String(formData.couponCode || '').trim() : '',
     couponDiscount: discount,
     planPrice: finalPrice,
@@ -837,9 +882,11 @@ export async function submitStudentRegistration(formData) {
 export async function createWalkInStudent(formData) {
   const settings = await getCurrentSettings();
   const plan = findPlan(settings, formData.planId);
+  const normalizedShift = normalizeShiftLabel(formData.shift);
+  const defaultShiftFee = getShiftPlanPrice(plan, normalizedShift, { isOnlineForm: false });
   const startDate = formData.startDate || getTodayISO();
   const expiryDate = formData.expiryDate || addDaysISO(startDate, plan.durationDays);
-  const effectivePrice = Number(formData.customFee) > 0 ? Number(formData.customFee) : plan.price;
+  const effectivePrice = Number(formData.customFee) > 0 ? Number(formData.customFee) : defaultShiftFee;
   const amountPaid =
     formData.amountPaid !== undefined && formData.amountPaid !== ''
       ? Number(formData.amountPaid)
@@ -864,7 +911,7 @@ export async function createWalkInStudent(formData) {
     phone: String(formData.phone || '').replace(/\D/g, '').slice(-10),
     email: String(formData.email || '').trim(),
     course: formData.course || 'UPSC Aspirant',
-    shift: normalizeShiftLabel(formData.shift),
+    shift: normalizedShift,
     planId: plan.id,
     planName: plan.name,
     planPrice: effectivePrice,
@@ -910,15 +957,24 @@ export async function approveStudentRegistration(
       ? 'Cash / Counter'
       : 'QR / UPI';
 
-  const payments = Array.isArray(existing.payments) ? [...existing.payments] : [];
-  if (paidNum > 0) {
-    payments.push({
-      date: getTodayISO(),
-      amount: paidNum,
-      mode: effectiveMode,
-      note: `${plan.name} verified & activated${utr ? ` (UTR: ${utr})` : ''}`,
-    });
-  }
+  const basePayments =
+    existing.lifecycleStatus === 'pending'
+      ? []
+      : Array.isArray(existing.payments)
+        ? [...existing.payments]
+        : [];
+  const payments =
+    paidNum > 0
+      ? [
+          ...basePayments,
+          {
+            date: getTodayISO(),
+            amount: paidNum,
+            mode: effectiveMode,
+            note: `${plan.name} verified & activated${utr ? ` (UTR: ${utr})` : ''}`,
+          },
+        ]
+      : basePayments;
 
   const updated = {
     ...existing,
@@ -1053,7 +1109,7 @@ export async function updateStudentDetails(studentId, patch) {
   const existing = await getStudentById(studentId);
   if (!existing) throw new Error('Student record not found');
 
-  const { adjustedCyclePaid, paymentsOverride, ...restPatch } = patch;
+  const { adjustedCyclePaid, paymentsOverride, replaceAllPayments, ...restPatch } = patch;
   let nextPayments = Array.isArray(paymentsOverride)
     ? [...paymentsOverride]
     : Array.isArray(existing.payments)
@@ -1070,7 +1126,23 @@ export async function updateStudentDetails(studentId, patch) {
         ? 'Cash / Counter'
         : 'QR / UPI';
 
-    if (nextPayments.length > 0) {
+    if (replaceAllPayments) {
+      const existingDate =
+        nextPayments[nextPayments.length - 1]?.date ||
+        existing.startDate ||
+        getTodayISO();
+      nextPayments =
+        correctedAmt > 0
+          ? [
+              {
+                date: existingDate,
+                amount: correctedAmt,
+                mode: nextMode,
+                note: 'Adjusted by Admin',
+              },
+            ]
+          : [];
+    } else if (nextPayments.length > 0) {
       if (correctedAmt === 0) {
         nextPayments.pop();
       } else {

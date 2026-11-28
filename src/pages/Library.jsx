@@ -168,10 +168,15 @@ export default function Library() {
           <div className="lib-plan-card">
             <div style={{ marginBottom: 12 }}><Clock size={36} color='var(--library-color)' /></div>
             <h3 style={{ fontFamily: "'Playfair Display',serif", fontSize: 18, fontWeight: 700, color: 'var(--text-dark)', marginBottom: 6 }}>Monthly</h3>
-            <p style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 16 }}>1 Month · Flexible</p>
-            <div style={{ marginBottom: 20 }}>
-              <span style={{ fontFamily: "'Playfair Display',serif", fontSize: 34, fontWeight: 700, color: 'var(--library-color)' }}>₹1,199</span>
-              <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>/month</span>
+            <p style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 14 }}>1 Month · Shift-wise Fees</p>
+            <div style={{ marginBottom: 12 }}>
+              <span style={{ fontFamily: "'Playfair Display',serif", fontSize: 32, fontWeight: 700, color: 'var(--library-color)' }}>₹499</span>
+              <span style={{ fontSize: 13, color: 'var(--text-muted)' }}> – ₹1,199/month</span>
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-mid)', background: 'var(--off-white)', border: '1px solid var(--border)', borderRadius: 8, padding: '8px 10px', marginBottom: 16, textAlign: 'left', lineHeight: 1.6 }}>
+              <div>• <strong>Night (12 Hr):</strong> ₹499/mo</div>
+              <div>• <strong>Morning (12 Hr):</strong> ₹799/mo</div>
+              <div>• <strong>Full Day (24 Hr):</strong> ₹1,199/mo</div>
             </div>
             <ul style={{ listStyle: 'none', textAlign: 'left', marginBottom: 20 }}>
               {['24×7 access','Dedicated seat','WiFi included','Locker facility'].map((f) => (

@@ -24,6 +24,7 @@ import {
   findPlan,
   formatDateDisplay,
   getSeatLabels,
+  getShiftPlanPrice,
   getTodayISO,
   resolveStudentQrImage,
   submitStudentRegistration,
@@ -166,8 +167,9 @@ export default function LibraryRegistrationForm({
   });
 
   const activePlan = findPlan(settings, form.planId);
+  const activePlanBasePrice = getShiftPlanPrice(activePlan, form.shift, { isOnlineForm: true });
   const couponDiscount = appliedCoupon?.discount || 0;
-  const finalPayable = Math.max(1, activePlan.price - couponDiscount);
+  const finalPayable = Math.max(1, activePlanBasePrice - couponDiscount);
   const validTillISO = addDaysISO(form.startDate || getTodayISO(), activePlan.durationDays);
   const seatLabels = getSeatLabels(settings.totalSeats);
   const occupiedSeats = metrics?.occupiedSeats || {};
@@ -719,7 +721,7 @@ export default function LibraryRegistrationForm({
               >
                 {settings.plans.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name} — ₹{p.price} ({p.durationDays} days)
+                    {p.name} — ₹{getShiftPlanPrice(p, form.shift, { isOnlineForm: true })} ({p.durationDays} days)
                   </option>
                 ))}
               </select>
@@ -834,7 +836,7 @@ export default function LibraryRegistrationForm({
                     <Sparkles size={15} /> Coupon {appliedCoupon.code} Applied — You saved ₹{appliedCoupon.discount}!
                   </div>
                   <div style={{ fontSize: 12, color: '#15803d', marginTop: 2 }}>
-                    Plan ₹{activePlan.price} − Coupon ₹{appliedCoupon.discount} = <strong>Final Payable ₹{finalPayable}</strong>
+                    Plan ₹{activePlanBasePrice} − Coupon ₹{appliedCoupon.discount} = <strong>Final Payable ₹{finalPayable}</strong>
                   </div>
                 </>
               ) : (
@@ -866,7 +868,7 @@ export default function LibraryRegistrationForm({
                 <strong>Final Payable:</strong> ₹{finalPayable}
                 {couponDiscount > 0 && (
                   <span style={{ textDecoration: 'line-through', color: 'var(--text-muted)', marginLeft: 6, fontSize: 12 }}>
-                    ₹{activePlan.price}
+                    ₹{activePlanBasePrice}
                   </span>
                 )}{' '}
                 &nbsp;·&nbsp; <strong>Valid Till:</strong> {formatDateDisplay(validTillISO)}
