@@ -526,6 +526,15 @@ export default function LibraryAdmin() {
                 <a href="https://www.vidyagroups.in/library-register" className="lms-btn lms-btn-outline">
                   <ExternalLink size={15} /> Registration Form
                 </a>
+                <a
+                  href="/library-qr-card.html"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="lms-btn lms-btn-outline"
+                  title="Print Office QR Standee Poster"
+                >
+                  <QrCode size={15} /> Office QR Poster
+                </a>
                 <button
                   type="button"
                   className="lms-btn lms-btn-outline"
