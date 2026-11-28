@@ -170,13 +170,16 @@ export default function Library() {
             <h3 style={{ fontFamily: "'Playfair Display',serif", fontSize: 18, fontWeight: 700, color: 'var(--text-dark)', marginBottom: 6 }}>Monthly</h3>
             <p style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 14 }}>1 Month · Shift-wise Fees</p>
             <div style={{ marginBottom: 12 }}>
-              <span style={{ fontFamily: "'Playfair Display',serif", fontSize: 32, fontWeight: 700, color: 'var(--library-color)' }}>₹499</span>
-              <span style={{ fontSize: 13, color: 'var(--text-muted)' }}> – ₹1,199/month</span>
+              <span style={{ fontFamily: "'Playfair Display',serif", fontSize: 32, fontWeight: 700, color: 'var(--library-color)' }}>₹699</span>
+              <span style={{ fontSize: 13, color: 'var(--text-muted)' }}> – ₹1,399/month</span>
+              <div style={{ background: 'var(--green-pale)', borderRadius: 20, padding: '3px 10px', display: 'inline-block', marginTop: 6 }}>
+                <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--green-mid)' }}>Get ₹100–₹200 Off via Online Coupon</span>
+              </div>
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-mid)', background: 'var(--off-white)', border: '1px solid var(--border)', borderRadius: 8, padding: '8px 10px', marginBottom: 16, textAlign: 'left', lineHeight: 1.6 }}>
-              <div>• <strong>Night (12 Hr):</strong> ₹499/mo</div>
-              <div>• <strong>Morning (12 Hr):</strong> ₹799/mo</div>
-              <div>• <strong>Full Day (24 Hr):</strong> ₹1,199/mo</div>
+              <div>• <strong>Night (12 Hr):</strong> ₹699/mo</div>
+              <div>• <strong>Morning (12 Hr):</strong> ₹999/mo</div>
+              <div>• <strong>Full Day (24 Hr):</strong> ₹1,399/mo</div>
             </div>
             <ul style={{ listStyle: 'none', textAlign: 'left', marginBottom: 20 }}>
               {['24×7 access','Dedicated seat','WiFi included','Locker facility'].map((f) => (
@@ -206,10 +209,10 @@ export default function Library() {
             <h3 style={{ fontFamily: "'Playfair Display',serif", fontSize: 18, fontWeight: 700, color: 'var(--text-dark)', marginBottom: 6 }}>3 Months</h3>
             <p style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 16 }}>Best Choice for Exams</p>
             <div style={{ marginBottom: 20 }}>
-              <span style={{ fontFamily: "'Playfair Display',serif", fontSize: 34, fontWeight: 700, color: 'var(--library-color)' }}>₹2,699</span>
+              <span style={{ fontFamily: "'Playfair Display',serif", fontSize: 34, fontWeight: 700, color: 'var(--library-color)' }}>₹2,899</span>
               <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>/3 months</span>
               <div style={{ background: 'var(--green-pale)', borderRadius: 20, padding: '3px 10px', display: 'inline-block', marginTop: 6 }}>
-                <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--green-mid)' }}>Save ₹300 vs monthly</span>
+                <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--green-mid)' }}>Extra ₹100–₹200 Off Online</span>
               </div>
             </div>
             <ul style={{ listStyle: 'none', textAlign: 'left', marginBottom: 20 }}>
@@ -239,7 +242,7 @@ export default function Library() {
             <h3 style={{ fontFamily: "'Playfair Display',serif", fontSize: 18, fontWeight: 700, color: 'var(--text-dark)', marginBottom: 6 }}>6 Months</h3>
             <p style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 16 }}>Long-term · Maximum Savings</p>
             <div style={{ marginBottom: 20 }}>
-              <span style={{ fontFamily: "'Playfair Display',serif", fontSize: 34, fontWeight: 700, color: 'var(--library-color)' }}>₹4,999</span>
+              <span style={{ fontFamily: "'Playfair Display',serif", fontSize: 34, fontWeight: 700, color: 'var(--library-color)' }}>₹5,199</span>
               <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>/6 months</span>
               <div style={{ background: 'var(--green-pale)', borderRadius: 20, padding: '3px 10px', display: 'inline-block', marginTop: 6 }}>
                 <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--green-mid)' }}>Best deal — save maximum</span>
