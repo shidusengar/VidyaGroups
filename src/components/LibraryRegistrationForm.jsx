@@ -88,11 +88,7 @@ export default function LibraryRegistrationForm({
     loading: false,
   });
 
-  const [renewRegId] = useState(() =>
-    typeof window !== 'undefined'
-      ? new URLSearchParams(window.location.search).get('renew') || ''
-      : ''
-  );
+  const [renewRegId, setRenewRegId] = useState('');
   const [renewalDismissed, setRenewalDismissed] = useState(false);
   const [renewalUtr, setRenewalUtr] = useState('');
   const [renewalScreenshot, setRenewalScreenshot] = useState('');
@@ -127,17 +123,30 @@ export default function LibraryRegistrationForm({
     aadhaarBackPhoto: '',
   });
   const [paymentPreview, setPaymentPreview] = useState('');
-  const [appliedCoupon, setAppliedCoupon] = useState(() => {
-    if (typeof window === 'undefined') return null;
-    try {
-      const saved = window.sessionStorage.getItem(COUPON_STORAGE_KEY);
-      if (!saved) return null;
-      const parsed = JSON.parse(saved);
-      return parsed?.discount >= 100 && parsed?.discount <= 200 ? parsed : null;
-    } catch {
-      return null;
-    }
-  });
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    queueMicrotask(() => {
+      const nextRenew = new URLSearchParams(window.location.search).get('renew') || '';
+      if (nextRenew) setRenewRegId(nextRenew);
+      try {
+        const saved = window.sessionStorage.getItem(COUPON_STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (
+            parsed?.discount >= 100 &&
+            parsed?.discount <= 200 &&
+            parsed?.code === `VIDYA${parsed.discount}`
+          ) {
+            setAppliedCoupon(parsed);
+          }
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    });
+  }, []);
 
   const [form, setForm] = useState({
     name: '',
@@ -560,8 +569,10 @@ export default function LibraryRegistrationForm({
             </div>
 
             <div className="lms-field" style={{ marginBottom: 14 }}>
-              <label>12-Digit UTR / Transaction Ref No. * (or upload screenshot below)</label>
+              <label htmlFor="renew-utr">12-Digit UTR / Transaction Ref No. * (or upload screenshot below)</label>
               <input
+                id="renew-utr"
+                name="renewalUtr"
                 type="text"
                 placeholder="Enter 12-digit UTR number after UPI payment"
                 value={renewalUtr}
@@ -573,11 +584,13 @@ export default function LibraryRegistrationForm({
             </div>
 
             <div className="lms-field" style={{ marginBottom: 16 }}>
-              <label>Or Upload Payment Screenshot (PNG / JPG)</label>
+              <label htmlFor="renew-screenshot">Or Upload Payment Screenshot (PNG / JPG)</label>
               <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                <label className="lms-btn lms-btn-outline lms-btn-sm" style={{ cursor: 'pointer' }}>
+                <label htmlFor="renew-screenshot" className="lms-btn lms-btn-outline lms-btn-sm" style={{ cursor: 'pointer' }}>
                   <Upload size={14} /> {renewalScreenshot ? 'Change Screenshot' : 'Upload Screenshot'}
                   <input
+                    id="renew-screenshot"
+                    name="renewalScreenshot"
                     type="file"
                     accept="image/*"
                     onChange={(e) => handleScreenshotUpload(e, true)}
@@ -677,9 +690,12 @@ export default function LibraryRegistrationForm({
         <form onSubmit={handleStep1Submit}>
           <div className="lms-form-grid">
             <div className="lms-field">
-              <label>Full Name *</label>
+              <label htmlFor="reg-name">Full Name *</label>
               <input
+                id="reg-name"
+                name="name"
                 type="text"
+                autoComplete="name"
                 placeholder="Enter student full name"
                 value={form.name}
                 onChange={(e) => updateField('name', e.target.value)}
@@ -688,9 +704,12 @@ export default function LibraryRegistrationForm({
             </div>
 
             <div className="lms-field">
-              <label>Mobile / WhatsApp Number *</label>
+              <label htmlFor="reg-phone">Mobile / WhatsApp Number *</label>
               <input
+                id="reg-phone"
+                name="phone"
                 type="tel"
+                autoComplete="tel"
                 placeholder="10-digit mobile number"
                 value={form.phone}
                 onChange={(e) => updateField('phone', e.target.value)}
@@ -699,9 +718,12 @@ export default function LibraryRegistrationForm({
             </div>
 
             <div className="lms-field">
-              <label>Email Address (for Auto Expiry Reminders)</label>
+              <label htmlFor="reg-email">Email Address (for Auto Expiry Reminders)</label>
               <input
+                id="reg-email"
+                name="email"
                 type="email"
+                autoComplete="email"
                 placeholder="student@example.com"
                 value={form.email}
                 onChange={(e) => updateField('email', e.target.value)}
@@ -709,8 +731,10 @@ export default function LibraryRegistrationForm({
             </div>
 
             <div className="lms-field">
-              <label>Exam / Course</label>
+              <label htmlFor="reg-course">Exam / Course</label>
               <select
+                id="reg-course"
+                name="course"
                 value={form.course}
                 onChange={(e) => updateField('course', e.target.value)}
               >
@@ -723,8 +747,10 @@ export default function LibraryRegistrationForm({
             </div>
 
             <div className="lms-field">
-              <label>Preferred Shift</label>
+              <label htmlFor="reg-shift">Preferred Shift</label>
               <select
+                id="reg-shift"
+                name="shift"
                 value={form.shift}
                 onChange={(e) => updateField('shift', e.target.value)}
               >
@@ -737,8 +763,10 @@ export default function LibraryRegistrationForm({
             </div>
 
             <div className="lms-field">
-              <label>Membership Plan</label>
+              <label htmlFor="reg-plan">Membership Plan</label>
               <select
+                id="reg-plan"
+                name="planId"
                 value={form.planId}
                 onChange={(e) => handlePlanChange(e.target.value)}
               >
@@ -751,8 +779,10 @@ export default function LibraryRegistrationForm({
             </div>
 
             <div className="lms-field">
-              <label>Joining Date</label>
+              <label htmlFor="reg-start-date">Joining Date</label>
               <input
+                id="reg-start-date"
+                name="startDate"
                 type="date"
                 value={form.startDate}
                 onChange={(e) => updateField('startDate', e.target.value)}
@@ -760,9 +790,11 @@ export default function LibraryRegistrationForm({
             </div>
 
             <div className="lms-field">
-              <label>Seat Preference</label>
+              <label htmlFor="reg-seat-pref">Seat Preference</label>
               <div style={{ display: 'flex', gap: 8 }}>
                 <input
+                  id="reg-seat-pref"
+                  name="seatNumber"
                   type="text"
                   readOnly
                   value={form.seatNumber || 'Auto-Assign at Counter'}
@@ -1046,8 +1078,10 @@ export default function LibraryRegistrationForm({
             {form.paymentMode === 'Paid via QR / UPI' && (
               <>
                 <div className="lms-field">
-                  <label>Locked Payable Amount (₹)</label>
+                  <label htmlFor="reg-locked-payable">Locked Payable Amount (₹)</label>
                   <input
+                    id="reg-locked-payable"
+                    name="lockedPayable"
                     type="text"
                     readOnly
                     value={`₹${finalPayable}${form.lockerRequired ? ` (incl. ₹${LOCKER_FEE} Locker)` : ''}${couponDiscount > 0 ? ` (after ₹${couponDiscount} coupon)` : ''}`}
@@ -1055,8 +1089,10 @@ export default function LibraryRegistrationForm({
                   />
                 </div>
                 <div className="lms-field">
-                  <label>12-Digit UTR / Ref No. * (or Screenshot below)</label>
+                  <label htmlFor="reg-utr">12-Digit UTR / Ref No. * (or Screenshot below)</label>
                   <input
+                    id="reg-utr"
+                    name="utr"
                     type="text"
                     placeholder="e.g. 432819044112"
                     value={form.utr}
@@ -1064,11 +1100,17 @@ export default function LibraryRegistrationForm({
                   />
                 </div>
                 <div className="lms-field lms-form-full">
-                  <label>Payment Screenshot (Mandatory if UTR is blank)</label>
+                  <label htmlFor="reg-payment-screenshot">Payment Screenshot (Mandatory if UTR is blank)</label>
                   <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <label className="lms-btn lms-btn-outline lms-btn-sm" style={{ cursor: 'pointer' }}>
+                    <label
+                      htmlFor="reg-payment-screenshot"
+                      className="lms-btn lms-btn-outline lms-btn-sm"
+                      style={{ cursor: 'pointer' }}
+                    >
                       <Upload size={14} /> {form.paymentScreenshot ? 'Change Screenshot' : 'Upload Payment Screenshot'}
                       <input
+                        id="reg-payment-screenshot"
+                        name="paymentScreenshot"
                         type="file"
                         accept="image/*"
                         onChange={(e) => handleScreenshotUpload(e, false)}
@@ -1188,12 +1230,14 @@ export default function LibraryRegistrationForm({
                       </>
                     )}
                   </div>
-                  <label className="lms-id-photo-btn lms-no-print">
+                  <label htmlFor="reg-idcard-photo" className="lms-id-photo-btn lms-no-print">
                     <Camera size={12} />{' '}
                     {idCardPhoto || kycPreviews.studentPhoto || submittedPass.studentPhoto
                       ? 'Change Photo'
                       : 'Add Photo'}
                     <input
+                      id="reg-idcard-photo"
+                      name="idCardPhoto"
                       type="file"
                       accept="image/*"
                       onChange={handleIdPhotoUpload}

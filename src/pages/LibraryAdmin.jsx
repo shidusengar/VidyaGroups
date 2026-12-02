@@ -415,8 +415,10 @@ export default function LibraryAdmin() {
 
                   <form onSubmit={handleLogin}>
                     <div className="lms-field" style={{ marginBottom: 14 }}>
-                      <label>Admin Email *</label>
+                      <label htmlFor="admin-login-email">Admin Email *</label>
                       <input
+                        id="admin-login-email"
+                        name="adminEmail"
                         type="email"
                         autoComplete="username"
                         placeholder="Enter authorized admin email"
@@ -431,9 +433,11 @@ export default function LibraryAdmin() {
                     </div>
 
                     <div className="lms-field" style={{ marginBottom: 10 }}>
-                      <label>Password *</label>
+                      <label htmlFor="admin-login-password">Password *</label>
                       <div className="lms-pw-wrap">
                         <input
+                          id="admin-login-password"
+                          name="adminPassword"
                           type={showPassword ? 'text' : 'password'}
                           autoComplete="current-password"
                           placeholder="Enter admin password"
@@ -753,8 +757,11 @@ export default function LibraryAdmin() {
                   <div className="lms-search-box">
                     <Search size={15} className="lms-search-icon" />
                     <input
+                      id="lms-student-search"
+                      name="studentSearch"
                       type="text"
                       placeholder="Search by name, mobile, seat or Reg ID..."
+                      aria-label="Search students by name, mobile, seat or Reg ID"
                       value={searchQuery}
                       onChange={(e) => {
                         setSearchQuery(e.target.value);
@@ -927,6 +934,11 @@ export default function LibraryAdmin() {
                                 {st.couponDiscount > 0 && (
                                   <div style={{ fontSize: 11, color: '#166534', fontWeight: 600 }}>
                                     Coupon {st.couponCode}: -₹{st.couponDiscount}
+                                  </div>
+                                )}
+                                {st.isSecurityFlagged && (
+                                  <div style={{ fontSize: 11, color: '#b91c1c', fontWeight: 800, marginTop: 2 }}>
+                                    ⚠ Fee/Data Mismatch (True Fee: ₹{st.expectedFee})
                                   </div>
                                 )}
                               </td>
@@ -1511,8 +1523,10 @@ function ReminderSettingsCard({ students = [], settings, onSaved }) {
       <form onSubmit={handleSave}>
         <div className="lms-form-grid" style={{ marginBottom: 14 }}>
           <div className="lms-field">
-            <label>WhatsApp Account Name</label>
+            <label htmlFor="rem-wa-name">WhatsApp Account Name</label>
             <input
+              id="rem-wa-name"
+              name="whatsappAccountName"
               type="text"
               value={whatsappAccountName}
               onChange={(e) => setWhatsappAccountName(e.target.value)}
@@ -1520,8 +1534,10 @@ function ReminderSettingsCard({ students = [], settings, onSaved }) {
             />
           </div>
           <div className="lms-field">
-            <label>Official WhatsApp Number (with 91)</label>
+            <label htmlFor="rem-wa-number">Official WhatsApp Number (with 91)</label>
             <input
+              id="rem-wa-number"
+              name="whatsappNumber"
               type="text"
               value={whatsappNumber}
               onChange={(e) => setWhatsappNumber(e.target.value)}
@@ -1529,8 +1545,8 @@ function ReminderSettingsCard({ students = [], settings, onSaved }) {
             />
           </div>
           <div className="lms-field">
-            <label>Reminder Window (Days Before Expiry)</label>
-            <select value={days} onChange={(e) => setDays(e.target.value)}>
+            <label htmlFor="rem-days">Reminder Window (Days Before Expiry)</label>
+            <select id="rem-days" name="reminderDays" value={days} onChange={(e) => setDays(e.target.value)}>
               <option value="2">2 Days Before Expiry</option>
               <option value="3">3 Days Before Expiry (Recommended)</option>
               <option value="5">5 Days Before Expiry</option>
@@ -1538,8 +1554,10 @@ function ReminderSettingsCard({ students = [], settings, onSaved }) {
             </select>
           </div>
           <div className="lms-field">
-            <label>WhatsApp Sending Mode</label>
+            <label htmlFor="rem-wa-mode">WhatsApp Sending Mode</label>
             <select
+              id="rem-wa-mode"
+              name="whatsappAutoMode"
               value={whatsappAutoMode}
               onChange={(e) => setWhatsappAutoMode(e.target.value)}
             >
@@ -1568,8 +1586,10 @@ function ReminderSettingsCard({ students = [], settings, onSaved }) {
           >
             <div className="lms-form-grid">
               <div className="lms-field">
-                <label>Meta Phone Number ID *</label>
+                <label htmlFor="rem-meta-phone-id">Meta Phone Number ID *</label>
                 <input
+                  id="rem-meta-phone-id"
+                  name="whatsappPhoneNumberId"
                   type="text"
                   value={whatsappPhoneNumberId}
                   onChange={(e) => setWhatsappPhoneNumberId(e.target.value)}
@@ -1577,8 +1597,10 @@ function ReminderSettingsCard({ students = [], settings, onSaved }) {
                 />
               </div>
               <div className="lms-field">
-                <label>Approved Template Name (Optional)</label>
+                <label htmlFor="rem-meta-template">Approved Template Name (Optional)</label>
                 <input
+                  id="rem-meta-template"
+                  name="whatsappTemplateName"
                   type="text"
                   value={whatsappTemplateName}
                   onChange={(e) => setWhatsappTemplateName(e.target.value)}
@@ -1586,8 +1608,10 @@ function ReminderSettingsCard({ students = [], settings, onSaved }) {
                 />
               </div>
               <div className="lms-field lms-form-full">
-                <label>Meta Permanent Access Token *</label>
+                <label htmlFor="rem-meta-token">Meta Permanent Access Token *</label>
                 <input
+                  id="rem-meta-token"
+                  name="whatsappAccessToken"
                   type="password"
                   value={whatsappAccessToken}
                   onChange={(e) => setWhatsappAccessToken(e.target.value)}
@@ -1610,8 +1634,10 @@ function ReminderSettingsCard({ students = [], settings, onSaved }) {
           >
             <div className="lms-form-grid">
               <div className="lms-field lms-form-full">
-                <label>Webhook / Provider API URL *</label>
+                <label htmlFor="rem-webhook-url">Webhook / Provider API URL *</label>
                 <input
+                  id="rem-webhook-url"
+                  name="whatsappWebhookUrl"
                   type="url"
                   value={whatsappWebhookUrl}
                   onChange={(e) => setWhatsappWebhookUrl(e.target.value)}
@@ -1619,8 +1645,10 @@ function ReminderSettingsCard({ students = [], settings, onSaved }) {
                 />
               </div>
               <div className="lms-field lms-form-full">
-                <label>API Key / Bearer Token (Optional)</label>
+                <label htmlFor="rem-webhook-token">API Key / Bearer Token (Optional)</label>
                 <input
+                  id="rem-webhook-token"
+                  name="webhookToken"
                   type="password"
                   value={whatsappAccessToken}
                   onChange={(e) => setWhatsappAccessToken(e.target.value)}
@@ -1632,8 +1660,10 @@ function ReminderSettingsCard({ students = [], settings, onSaved }) {
         )}
 
         <div className="lms-field" style={{ marginBottom: 14 }}>
-          <label>Student QR Renewal Base URL (for {'{paymentLink}'})</label>
+          <label htmlFor="rem-base-url">Student QR Renewal Base URL (for {'{paymentLink}'})</label>
           <input
+            id="rem-base-url"
+            name="renewalBaseUrl"
             type="url"
             value={renewalBaseUrl}
             onChange={(e) => setRenewalBaseUrl(e.target.value)}
@@ -1642,10 +1672,12 @@ function ReminderSettingsCard({ students = [], settings, onSaved }) {
         </div>
 
         <div className="lms-field" style={{ marginBottom: 14 }}>
-          <label>
+          <label htmlFor="rem-template">
             Reminder Message Template (Variables: {'{name}'}, {'{plan}'}, {'{seat}'}, {'{expiryDate}'}, {'{daysNote}'}, {'{amount}'}, {'{paymentLink}'})
           </label>
           <textarea
+            id="rem-template"
+            name="reminderTemplate"
             rows={9}
             value={template}
             onChange={(e) => setTemplate(e.target.value)}
@@ -1668,11 +1700,13 @@ function ReminderSettingsCard({ students = [], settings, onSaved }) {
           border: '1px solid var(--border)',
         }}
       >
-        <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 8 }}>
+        <label htmlFor="rem-test-phone" style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 8 }}>
           Test Send Reminder (Verify your Vidya Library WhatsApp setup)
         </label>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <input
+            id="rem-test-phone"
+            name="testPhone"
             type="tel"
             placeholder="Enter 10-digit WhatsApp number"
             value={testPhone}
@@ -1842,6 +1876,7 @@ function SettingsTabPanel({ settings, onSaved, onExport }) {
         </div>
 
         <label
+          htmlFor="set-enable-qr"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -1857,6 +1892,8 @@ function SettingsTabPanel({ settings, onSaved, onExport }) {
           }}
         >
           <input
+            id="set-enable-qr"
+            name="enableQr"
             type="checkbox"
             checked={enableQr}
             onChange={(e) => setEnableQr(e.target.checked)}
@@ -1869,8 +1906,10 @@ function SettingsTabPanel({ settings, onSaved, onExport }) {
 
         <div className="lms-form-grid" style={{ marginBottom: 16 }}>
           <div className="lms-field">
-            <label>UPI ID (Auto-generates Exact-Amount QR per Student)</label>
+            <label htmlFor="set-upi-id">UPI ID (Auto-generates Exact-Amount QR per Student)</label>
             <input
+              id="set-upi-id"
+              name="upiId"
               type="text"
               placeholder="e.g. 9999893075@ptyes"
               value={upiId}
@@ -1878,8 +1917,10 @@ function SettingsTabPanel({ settings, onSaved, onExport }) {
             />
           </div>
           <div className="lms-field">
-            <label>UPI Payee Name (Shown in GPay / PhonePe)</label>
+            <label htmlFor="set-upi-payee">UPI Payee Name (Shown in GPay / PhonePe)</label>
             <input
+              id="set-upi-payee"
+              name="upiPayeeName"
               type="text"
               placeholder="Vidya Library"
               value={upiPayeeName}
@@ -1925,13 +1966,16 @@ function SettingsTabPanel({ settings, onSaved, onExport }) {
         </div>
 
         <div className="lms-field">
-          <label>Optional Backup Static QR Image (PNG / JPG)</label>
+          <label htmlFor="set-backup-qr">Optional Backup Static QR Image (PNG / JPG)</label>
           <label
+            htmlFor="set-backup-qr"
             className="lms-btn lms-btn-outline"
             style={{ width: '100%', cursor: 'pointer' }}
           >
             <Upload size={15} /> {qrDataUrl ? 'Replace Static QR Image' : 'Upload Static QR Image'}
             <input
+              id="set-backup-qr"
+              name="backupQr"
               type="file"
               accept="image/*"
               onChange={handleQrUpload}
@@ -1956,8 +2000,10 @@ function SettingsTabPanel({ settings, onSaved, onExport }) {
 
         <div className="lms-form-grid" style={{ marginBottom: 14 }}>
           <div className="lms-field">
-            <label>Total Library Seats</label>
+            <label htmlFor="set-total-seats">Total Library Seats</label>
             <input
+              id="set-total-seats"
+              name="totalSeats"
               type="number"
               min="1"
               max="200"
@@ -1966,18 +2012,23 @@ function SettingsTabPanel({ settings, onSaved, onExport }) {
             />
           </div>
           <div className="lms-field">
-            <label>Owner WhatsApp (with 91)</label>
+            <label htmlFor="set-owner-wa">Owner WhatsApp (with 91)</label>
             <input
+              id="set-owner-wa"
+              name="ownerWhatsapp"
               type="text"
               value={whatsappNumber}
               onChange={(e) => setWhatsappNumber(e.target.value)}
             />
           </div>
           <div className="lms-field lms-form-full">
-            <label>Change Admin Login Password (Firebase Auth · min 6 chars)</label>
+            <label htmlFor="set-new-pw">Change Admin Login Password (Firebase Auth · min 6 chars)</label>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <input
+                id="set-new-pw"
+                name="newAdminPassword"
                 type="password"
+                autoComplete="new-password"
                 placeholder="Enter new login password"
                 value={newLoginPw}
                 onChange={(e) => {
@@ -2011,9 +2062,9 @@ function SettingsTabPanel({ settings, onSaved, onExport }) {
         </div>
 
         <div style={{ marginBottom: 16 }}>
-          <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 8 }}>
+          <span style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 8 }}>
             Membership Plans &amp; Fees (₹)
-          </label>
+          </span>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {plans.map((p, idx) => (
               <div
@@ -2021,12 +2072,18 @@ function SettingsTabPanel({ settings, onSaved, onExport }) {
                 className="lms-plan-edit-row"
               >
                 <input
+                  id={`plan-name-${p.id}`}
+                  name={`planName-${p.id}`}
+                  aria-label={`${p.name} label`}
                   type="text"
                   value={p.name}
                   onChange={(e) => updatePlanField(idx, 'name', e.target.value)}
                   style={{ padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 8, fontSize: 13 }}
                 />
                 <input
+                  id={`plan-days-${p.id}`}
+                  name={`planDays-${p.id}`}
+                  aria-label={`${p.name} duration in days`}
                   type="number"
                   value={p.durationDays}
                   onChange={(e) => updatePlanField(idx, 'durationDays', e.target.value)}
@@ -2034,6 +2091,9 @@ function SettingsTabPanel({ settings, onSaved, onExport }) {
                   style={{ padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 8, fontSize: 13 }}
                 />
                 <input
+                  id={`plan-price-${p.id}`}
+                  name={`planPrice-${p.id}`}
+                  aria-label={`${p.name} price in INR`}
                   type="number"
                   value={p.price}
                   onChange={(e) => updatePlanField(idx, 'price', e.target.value)}
@@ -2046,15 +2106,16 @@ function SettingsTabPanel({ settings, onSaved, onExport }) {
         </div>
 
         <div style={{ marginBottom: 16 }}>
-          <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
+          <span style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
             Monthly Shift-Wise Actual Fees (₹) — Online form automatically adds +₹200 coupon buffer
-          </label>
+          </span>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
             {LIBRARY_SHIFT_OPTIONS.map((shiftOpt) => {
               const currentFee =
                 monthlyPlan?.shiftPrices && Number(monthlyPlan.shiftPrices[shiftOpt]) > 0
                   ? monthlyPlan.shiftPrices[shiftOpt]
                   : getShiftPlanPrice(monthlyPlan, shiftOpt, { isOnlineForm: false });
+              const shiftInputId = `shift-fee-${shiftOpt.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
               return (
                 <div
                   key={shiftOpt}
@@ -2065,10 +2126,15 @@ function SettingsTabPanel({ settings, onSaved, onExport }) {
                     padding: '8px 10px',
                   }}
                 >
-                  <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-mid)', marginBottom: 4 }}>
+                  <label
+                    htmlFor={shiftInputId}
+                    style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--text-mid)', marginBottom: 4 }}
+                  >
                     {shiftOpt}
-                  </div>
+                  </label>
                   <input
+                    id={shiftInputId}
+                    name={shiftInputId}
                     type="number"
                     min="1"
                     value={currentFee}
@@ -2149,9 +2215,13 @@ function StudentActionModal({
   const [expiryDate, setExpiryDate] = useState(
     st.expiryDate || addDaysISO(getTodayISO(), defaultPlan.durationDays)
   );
+  const verifiedApproveFee = st.isSecurityFlagged ? st.expectedFee : st.planPrice;
   const [customFee, setCustomFee] = useState(() => {
     if (modal.type === 'walkin') {
       return String(getShiftPlanPrice(defaultPlan, st.shift || LIBRARY_SHIFT_OPTIONS[0], { isOnlineForm: false }));
+    }
+    if (modal.type === 'approve') {
+      return String(verifiedApproveFee || defaultPlan.price);
     }
     return String(st.planPrice || defaultPlan.price);
   });
@@ -2165,7 +2235,7 @@ function StudentActionModal({
   const [amountPaid, setAmountPaid] = useState(() => {
     if (modal.type === 'approve') {
       return rawModeLower.includes('qr') && hasPaymentProof
-        ? String(st.planPrice || defaultPlan.price)
+        ? String(verifiedApproveFee || defaultPlan.price)
         : '0';
     }
     if (modal.type === 'edit') {
@@ -2424,6 +2494,11 @@ function StudentActionModal({
               lineHeight: 1.5,
             }}
           >
+            {st.isSecurityFlagged && (
+              <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', padding: '8px 10px', borderRadius: 8, marginBottom: 8, fontWeight: 700 }}>
+                ⚠ Security Warning: Submitted fee/expiry did not match official shift rate (Submitted: ₹{st.planPrice}). Auto-corrected to official rate: ₹{st.expectedFee}.
+              </div>
+            )}
             <div>
               <strong>Student Selected:</strong> {st.paymentMode || 'Desk / Counter'}
               {st.claimedAmount ? ` · Claimed ₹${st.claimedAmount}` : ''}
@@ -2490,20 +2565,20 @@ function StudentActionModal({
             {(modal.type === 'walkin' || modal.type === 'edit') && (
               <>
                 <div className="lms-field">
-                  <label>Full Name *</label>
-                  <input value={name} onChange={(e) => setName(e.target.value)} required />
+                  <label htmlFor="modal-stu-name">Full Name *</label>
+                  <input id="modal-stu-name" name="name" value={name} onChange={(e) => setName(e.target.value)} required />
                 </div>
                 <div className="lms-field">
-                  <label>Mobile Number *</label>
-                  <input value={phone} onChange={(e) => setPhone(e.target.value)} required />
+                  <label htmlFor="modal-stu-phone">Mobile Number *</label>
+                  <input id="modal-stu-phone" name="phone" value={phone} onChange={(e) => setPhone(e.target.value)} required />
                 </div>
                 <div className="lms-field">
-                  <label>Email</label>
-                  <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+                  <label htmlFor="modal-stu-email">Email</label>
+                  <input id="modal-stu-email" name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
                 </div>
                 <div className="lms-field">
-                  <label>Exam / Course</label>
-                  <select value={course} onChange={(e) => setCourse(e.target.value)}>
+                  <label htmlFor="modal-stu-course">Exam / Course</label>
+                  <select id="modal-stu-course" name="course" value={course} onChange={(e) => setCourse(e.target.value)}>
                     <option>UPSC Aspirant</option>
                     <option>SSC / Banking</option>
                     <option>College Student</option>
@@ -2512,8 +2587,8 @@ function StudentActionModal({
                   </select>
                 </div>
                 <div className="lms-field">
-                  <label>Shift</label>
-                  <select value={shift} onChange={(e) => handleWalkinShiftChange(e.target.value)}>
+                  <label htmlFor="modal-stu-shift">Shift</label>
+                  <select id="modal-stu-shift" name="shift" value={shift} onChange={(e) => handleWalkinShiftChange(e.target.value)}>
                     {LIBRARY_SHIFT_OPTIONS.map((opt) => (
                       <option key={opt} value={opt}>
                         {opt}
@@ -2529,8 +2604,8 @@ function StudentActionModal({
 
             {modal.type !== 'edit' && (
               <div className="lms-field">
-                <label>Membership Plan</label>
-                <select value={planId} onChange={(e) => handlePlanSelect(e.target.value)}>
+                <label htmlFor="modal-stu-plan">Membership Plan</label>
+                <select id="modal-stu-plan" name="planId" value={planId} onChange={(e) => handlePlanSelect(e.target.value)}>
                   {settings.plans.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name} — ₹
@@ -2545,8 +2620,8 @@ function StudentActionModal({
 
             {modal.type !== 'renew' && (
               <div className="lms-field">
-                <label>Seat Assignment</label>
-                <select value={seatNumber} onChange={(e) => setSeatNumber(e.target.value)}>
+                <label htmlFor="modal-stu-seat">Seat Assignment</label>
+                <select id="modal-stu-seat" name="seatNumber" value={seatNumber} onChange={(e) => setSeatNumber(e.target.value)}>
                   <option value="">Unassigned / Floating</option>
                   {availableSeatOptions.map((s) => (
                     <option key={s} value={s}>
@@ -2559,8 +2634,10 @@ function StudentActionModal({
 
             {(modal.type === 'walkin' || modal.type === 'approve' || modal.type === 'edit') && (
               <div className="lms-field">
-                <label>Start Date</label>
+                <label htmlFor="modal-stu-start">Start Date</label>
                 <input
+                  id="modal-stu-start"
+                  name="startDate"
                   type="date"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
@@ -2570,8 +2647,10 @@ function StudentActionModal({
 
             {(modal.type === 'walkin' || modal.type === 'edit') && (
               <div className="lms-field">
-                <label>Expiry Date</label>
+                <label htmlFor="modal-stu-expiry">Expiry Date</label>
                 <input
+                  id="modal-stu-expiry"
+                  name="expiryDate"
                   type="date"
                   value={expiryDate}
                   onChange={(e) => setExpiryDate(e.target.value)}
@@ -2580,8 +2659,10 @@ function StudentActionModal({
             )}
 
             <div className="lms-field">
-              <label>Student Fee Amount (₹) — Admin Custom</label>
+              <label htmlFor="modal-stu-customfee">Student Fee Amount (₹) — Admin Custom</label>
               <input
+                id="modal-stu-customfee"
+                name="customFee"
                 type="number"
                 min="1"
                 value={customFee}
@@ -2590,12 +2671,14 @@ function StudentActionModal({
             </div>
 
             <div className="lms-field">
-              <label>
+              <label htmlFor="modal-stu-paid">
                 {modal.type === 'edit'
                   ? 'Actual Amount Paid in Current Cycle (₹)'
                   : 'Amount Received Now (₹)'}
               </label>
               <input
+                id="modal-stu-paid"
+                name="amountPaid"
                 type="number"
                 min="0"
                 value={amountPaid}
@@ -2604,8 +2687,8 @@ function StudentActionModal({
             </div>
 
             <div className="lms-field">
-              <label>Payment Mode</label>
-              <select value={paymentMode} onChange={(e) => setPaymentMode(e.target.value)}>
+              <label htmlFor="modal-stu-paymode">Payment Mode</label>
+              <select id="modal-stu-paymode" name="paymentMode" value={paymentMode} onChange={(e) => setPaymentMode(e.target.value)}>
                 <option value="QR / UPI">QR / UPI (Direct to Owner Bank)</option>
                 <option value="Cash / Counter">Cash / Counter (Desk Collection)</option>
               </select>
@@ -2613,8 +2696,8 @@ function StudentActionModal({
 
             {modal.type === 'approve' && (
               <div className="lms-field lms-form-full">
-                <label>UTR / Payment Reference (if UPI)</label>
-                <input value={utr} onChange={(e) => setUtr(e.target.value)} placeholder="Optional UTR number" />
+                <label htmlFor="modal-stu-utr">UTR / Payment Reference (if UPI)</label>
+                <input id="modal-stu-utr" name="utr" value={utr} onChange={(e) => setUtr(e.target.value)} placeholder="Optional UTR number" />
               </div>
             )}
 
@@ -2801,9 +2884,11 @@ function StudentQrModal({ student, settings, onClose, onSendReminder, onSaved })
         </div>
 
         <div className="lms-field" style={{ marginBottom: 14 }}>
-          <label>Custom / Monthly Fee Amount (₹)</label>
+          <label htmlFor="qr-modal-fee">Custom / Monthly Fee Amount (₹)</label>
           <div style={{ display: 'flex', gap: 8 }}>
             <input
+              id="qr-modal-fee"
+              name="qrFee"
               type="number"
               min="1"
               value={feeInput}

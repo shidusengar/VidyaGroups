@@ -25,22 +25,25 @@ export default function ContactForm({
 
   return (
     <div className="contact-form">
-      {fields.map((field) => (
-        <div className="form-field" key={field.name}>
-          <label>{field.label}</label>
-          {field.type === 'textarea' ? (
-            <textarea placeholder={field.placeholder} />
-          ) : field.type === 'select' ? (
-            <select>
-              {field.options.map((opt) => (
-                <option key={opt}>{opt}</option>
-              ))}
-            </select>
-          ) : (
-            <input type={field.type || 'text'} placeholder={field.placeholder} />
-          )}
-        </div>
-      ))}
+      {fields.map((field) => {
+        const fieldId = `contact-${field.name}`;
+        return (
+          <div className="form-field" key={field.name}>
+            <label htmlFor={fieldId}>{field.label}</label>
+            {field.type === 'textarea' ? (
+              <textarea id={fieldId} name={field.name} placeholder={field.placeholder} />
+            ) : field.type === 'select' ? (
+              <select id={fieldId} name={field.name}>
+                {field.options.map((opt) => (
+                  <option key={opt}>{opt}</option>
+                ))}
+              </select>
+            ) : (
+              <input id={fieldId} name={field.name} type={field.type || 'text'} placeholder={field.placeholder} />
+            )}
+          </div>
+        );
+      })}
 
       <button
         className="btn-green"

@@ -6,6 +6,33 @@ service cloud.firestore {
         && request.auth.token.email == 'vidyalibrary2026@gmail.com';
     }
 
+    function isValidPublicRegistration(data) {
+      return data.lifecycleStatus == 'pending'
+        && data.amountPaid == 0
+        && data.payments is list
+        && data.payments.size() == 0
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 120
+        && data.phone is string
+        && data.phone.size() == 10
+        && data.planId in ['monthly', 'quarterly', 'halfyearly']
+        && data.couponDiscount is int
+        && data.couponDiscount >= 0
+        && data.couponDiscount <= 200
+        && data.lockerRequired is bool
+        && data.lockerFee is int
+        && ((data.lockerRequired == true && data.lockerFee == 100)
+            || (data.lockerRequired == false && data.lockerFee == 0))
+        && data.planPrice is number
+        && data.planPrice >= 299
+        && data.claimedAmount is number
+        && data.claimedAmount >= 0
+        && data.claimedAmount <= data.planPrice
+        && data.startDate is string
+        && data.expiryDate is string;
+    }
+
     match /library_config/{docId} {
       allow read: if true;
       allow write: if isAdmin();
@@ -13,12 +40,12 @@ service cloud.firestore {
 
     match /library_students/{studentId} {
       allow read: if true;
-      allow create: if isAdmin()
-        || (request.resource.data.lifecycleStatus == 'pending'
-            && request.resource.data.amountPaid == 0);
+      allow create: if isAdmin() || isValidPublicRegistration(request.resource.data);
       allow update: if isAdmin()
-        || request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['pendingRenewalUtr', 'pendingRenewalScreenshot', 'pendingRenewalPlanId', 'notes']);
+        || (resource.data.lifecycleStatus != 'left'
+            && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['pendingRenewalUtr', 'pendingRenewalScreenshot', 'pendingRenewalPlanId', 'notes'])
+            && request.resource.data.pendingRenewalPlanId in ['monthly', 'quarterly', 'halfyearly']);
       allow delete: if isAdmin();
     }
   }

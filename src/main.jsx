@@ -3,5 +3,17 @@ import { routes } from './routes.jsx'
 import './index.css'
 import './styles/global.css'
 
-export const createRoot = ViteReactSSG({ routes })
+// Admin subdomain serves /library-admin.html at "/" while the router matches "/";
+// clear SSR hydration marker on admin hosts so React mounts cleanly via createRoot without #418 mismatch.
+if (
+  typeof document !== 'undefined' &&
+  (window.location.hostname.toLowerCase().startsWith('admin.') ||
+    window.location.pathname === '/library-admin')
+) {
+  const rootEl = document.getElementById('root')
+  if (rootEl) {
+    rootEl.removeAttribute('data-server-rendered')
+  }
+}
 
+export const createRoot = ViteReactSSG({ routes })

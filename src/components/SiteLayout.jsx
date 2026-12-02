@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import { Outlet } from 'react-router-dom';
-import { HelmetProvider } from 'react-helmet-async';
 import Navbar from './Navbar';
 import Footer from './Footer';
 import WhatsAppFloat from './WhatsAppFloat';
@@ -15,11 +14,7 @@ export function AdminRouteGate() {
     }
   }, []);
 
-  return (
-    <HelmetProvider>
-      <LibraryAdmin />
-    </HelmetProvider>
-  );
+  return <LibraryAdmin />;
 }
 
 export function SiteLayout() {
@@ -28,19 +23,15 @@ export function SiteLayout() {
     window.location.hostname.toLowerCase().startsWith('admin.');
 
   if (isAdminHost) {
-    return (
-      <HelmetProvider>
-        <LibraryAdmin />
-      </HelmetProvider>
-    );
+    return <LibraryAdmin />;
   }
 
   return (
-    <HelmetProvider>
+    <>
       <Navbar />
       <Outlet />
       <Footer />
       <WhatsAppFloat />
-    </HelmetProvider>
+    </>
   );
 }

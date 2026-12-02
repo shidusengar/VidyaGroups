@@ -226,10 +226,39 @@ export function findPlan(settings, planId) {
 
 // ── Enrichment & Dashboard Metrics ────────────────────────────────────────────
 
+export function computeExpectedOnlinePricing(student, settings = DEFAULT_LIBRARY_SETTINGS) {
+  const merged = mergeSettings(settings);
+  const planObj = findPlan(merged, student?.planId);
+  const shiftLabel = normalizeShiftLabel(student?.shift);
+  const onlineBasePrice = getShiftPlanPrice(planObj, shiftLabel, { isOnlineForm: true });
+  const lockerFee = student?.lockerRequired ? LOCKER_FEE : 0;
+  const rawDiscount = Math.round(Number(student?.couponDiscount) || 0);
+  const expectedCode = rawDiscount > 0 ? `VIDYA${rawDiscount}` : '';
+  const validDiscount =
+    rawDiscount >= 100 &&
+    rawDiscount <= 200 &&
+    String(student?.couponCode || '').trim() === expectedCode
+      ? rawDiscount
+      : 0;
+  const expectedPlanPrice = Math.max(1, onlineBasePrice + lockerFee - validDiscount);
+  const expectedExpiryDate = student?.startDate
+    ? addDaysISO(student.startDate, planObj.durationDays)
+    : '';
+  return {
+    planObj,
+    onlineBasePrice,
+    lockerFee,
+    validDiscount,
+    expectedPlanPrice,
+    expectedExpiryDate,
+  };
+}
+
 export function enrichStudent(student, settings = DEFAULT_LIBRARY_SETTINGS) {
   const merged = mergeSettings(settings);
   const today = getTodayISO();
-  const planObj = findPlan(merged, student.planId);
+  const expected = computeExpectedOnlinePricing(student, merged);
+  const planObj = expected.planObj;
   const daysRemaining = diffDaysISO(student.expiryDate, today);
 
   let computedStatus;
@@ -274,6 +303,16 @@ export function enrichStudent(student, settings = DEFAULT_LIBRARY_SETTINGS) {
       ? Math.max(0, planPrice - lastPaymentAmount)
       : 0;
 
+  const isPending = student.lifecycleStatus === 'pending';
+  const feeMismatch = isPending && planPrice !== expected.expectedPlanPrice;
+  const expiryMismatch =
+    isPending && Boolean(student.startDate) && student.expiryDate !== expected.expectedExpiryDate;
+  const paidTampered =
+    isPending &&
+    ((Array.isArray(student.payments) && student.payments.length > 0) ||
+      Number(student.amountPaid) > 0);
+  const isSecurityFlagged = feeMismatch || expiryMismatch || paidTampered;
+
   return {
     ...student,
     shift: normalizeShiftLabel(student.shift),
@@ -286,6 +325,9 @@ export function enrichStudent(student, settings = DEFAULT_LIBRARY_SETTINGS) {
     totalPaid,
     lastPaymentAmount,
     balanceDue,
+    isSecurityFlagged,
+    expectedFee: expected.expectedPlanPrice,
+    expectedExpiryDate: expected.expectedExpiryDate,
     remindedToday: student.lastReminderDate === today,
     formattedStartDate: formatDateDisplay(student.startDate),
     formattedExpiryDate: formatDateDisplay(student.expiryDate),
@@ -854,7 +896,14 @@ export async function submitStudentRegistration(formData) {
   const onlineBasePrice = getShiftPlanPrice(plan, normalizedShift, { isOnlineForm: true });
   const lockerRequired = Boolean(formData.lockerRequired);
   const lockerFee = lockerRequired ? LOCKER_FEE : 0;
-  const discount = Math.max(0, Math.min(200, Math.round(Number(formData.couponDiscount) || 0)));
+  const rawDiscount = Math.round(Number(formData.couponDiscount) || 0);
+  const expectedCouponCode = rawDiscount > 0 ? `VIDYA${rawDiscount}` : '';
+  const discount =
+    rawDiscount >= 100 &&
+    rawDiscount <= 200 &&
+    String(formData.couponCode || '').trim() === expectedCouponCode
+      ? rawDiscount
+      : 0;
   const finalPrice = Math.max(1, onlineBasePrice + lockerFee - discount);
   const effectiveMode =
     formData.paymentMode || 'Will Pay at Library Desk / Counter';
@@ -986,8 +1035,16 @@ export async function approveStudentRegistration(
   const effectiveExpiry = addDaysISO(effectiveStart, plan.durationDays);
   const effectiveLocker =
     lockerRequired !== undefined ? Boolean(lockerRequired) : Boolean(existing.lockerRequired);
+  const expected = computeExpectedOnlinePricing(
+    { ...existing, lockerRequired: effectiveLocker },
+    settings
+  );
   const effectivePrice =
-    Number(customFee) > 0 ? Number(customFee) : Number(existing.planPrice || plan.price);
+    Number(customFee) > 0
+      ? Number(customFee)
+      : existing.lifecycleStatus === 'pending'
+        ? expected.expectedPlanPrice
+        : Number(existing.planPrice || plan.price);
   const paidNum =
     amountPaid !== undefined && amountPaid !== ''
       ? Math.max(0, Number(amountPaid) || 0)

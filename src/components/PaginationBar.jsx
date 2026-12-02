@@ -43,6 +43,8 @@ export default function PaginationBar({
       <div className="lms-pagination-controls">
         {onPageSizeChange && (
           <select
+            id={`lms-page-size-${itemLabel}`}
+            name={`pageSize-${itemLabel}`}
             className="lms-page-size-select"
             value={pageSize}
             onChange={(e) => onPageSizeChange(Number(e.target.value))}

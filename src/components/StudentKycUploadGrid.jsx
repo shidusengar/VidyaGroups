@@ -91,10 +91,15 @@ export default function StudentKycUploadGrid({
               </div>
 
               <div className="lms-kyc-actions">
-                <label className="lms-btn lms-btn-outline lms-btn-sm lms-kyc-upload-btn">
+                <label
+                  htmlFor={`lms-kyc-input-${slot.field}`}
+                  className="lms-btn lms-btn-outline lms-btn-sm lms-kyc-upload-btn"
+                >
                   <Upload size={13} />
                   {isBusy ? 'Uploading...' : displaySrc ? 'Change' : 'Upload Photo'}
                   <input
+                    id={`lms-kyc-input-${slot.field}`}
+                    name={slot.field}
                     type="file"
                     accept="image/*"
                     disabled={Boolean(busyField)}
