@@ -493,8 +493,20 @@ footer { background:var(--theme-dark); color:rgba(255,255,255,.72); padding:48px
   display: none;
 }
 @media (max-width: 900px) {
-  .modern-hero { padding-top: 100px; padding-bottom: 80px; min-height: auto; }
+  .modern-hero {
+    padding-top: 90px;
+    padding-bottom: 64px;
+    min-height: auto;
+    background-attachment: scroll;
+  }
   .modern-hero::before { background: rgba(0, 0, 0, 0.85); }
+}
+
+@media (max-width: 640px) {
+  .glass-panel {
+    padding: 22px 16px;
+    border-radius: 16px;
+  }
 }
 
 /* ── Glassmorphism Panel ── */

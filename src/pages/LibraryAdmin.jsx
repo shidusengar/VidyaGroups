@@ -543,7 +543,7 @@ export default function LibraryAdmin() {
                 </p>
               </div>
 
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <div className="lms-topbar-actions">
                 <button
                   type="button"
                   className="lms-btn lms-btn-primary"
@@ -809,7 +809,7 @@ export default function LibraryAdmin() {
                           ].filter(Boolean).length;
                           return (
                             <tr key={st.id}>
-                              <td>
+                              <td data-label="Student">
                                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
                                   <button
                                     type="button"
@@ -902,13 +902,13 @@ export default function LibraryAdmin() {
                                   </div>
                                 </div>
                               </td>
-                              <td>
+                              <td data-label="Seat & Shift">
                                 <div style={{ fontWeight: 700 }}>
                                   {st.seatNumber || (st.previousSeat ? `Prev: ${st.previousSeat}` : 'Unassigned')}
                                 </div>
                                 <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{st.shift}</div>
                               </td>
-                              <td>
+                              <td data-label="Plan & Fee">
                                 <div style={{ fontWeight: 600 }}>{st.planName}</div>
                                 <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                                   Plan Fee: ₹{st.planPrice} · Paid: ₹
@@ -930,13 +930,13 @@ export default function LibraryAdmin() {
                                   </div>
                                 )}
                               </td>
-                              <td>
+                              <td data-label="Start → Expiry">
                                 <div>
                                   {st.formattedStartDate} → <strong>{st.formattedExpiryDate}</strong>
                                 </div>
                                 <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{st.daysNote}</div>
                               </td>
-                              <td>
+                              <td data-label="Status">
                                 <span className={`lms-badge ${meta.cls}`}>{meta.label}</span>
                                 {st.remindedToday && (
                                   <div style={{ fontSize: 10, color: '#166534', marginTop: 4, fontWeight: 600 }}>
@@ -944,7 +944,7 @@ export default function LibraryAdmin() {
                                   </div>
                                 )}
                               </td>
-                              <td>
+                              <td data-label="Actions">
                                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                                   {st.computedStatus === 'pending' && (
                                     <button
@@ -2018,12 +2018,7 @@ function SettingsTabPanel({ settings, onSaved, onExport }) {
             {plans.map((p, idx) => (
               <div
                 key={p.id}
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1.4fr 0.8fr 0.8fr',
-                  gap: 8,
-                  alignItems: 'center',
-                }}
+                className="lms-plan-edit-row"
               >
                 <input
                   type="text"

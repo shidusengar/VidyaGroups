@@ -16,10 +16,10 @@ export default function LibraryRegister() {
       </Helmet>
 
       <section
+        className="lib-register-hero"
         style={{
           background: 'linear-gradient(135deg, #7f1d1d 0%, #dc2626 100%)',
           color: 'white',
-          padding: '44px 24px 36px',
         }}
       >
         <div style={{ width: '100%', maxWidth: '100%', margin: '0 auto' }}>
@@ -78,7 +78,7 @@ export default function LibraryRegister() {
         </div>
       </section>
 
-      <section className="section" style={{ paddingTop: 32, paddingBottom: 56 }}>
+      <section className="section lib-register-body">
         <div style={{ width: '100%', maxWidth: '100%', margin: '0 auto' }}>
           <LibraryRegistrationForm />
         </div>
