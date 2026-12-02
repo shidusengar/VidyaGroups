@@ -1,4 +1,5 @@
 import { getFirebaseServices, isFirebaseConfigured } from '../lib/firebase';
+import { deleteRemoteBlobUrls, isRemoteBlobUrl } from '../utils/imageUpload';
 
 const STORAGE_STUDENTS_KEY = 'vidya_lms_students_v1';
 const STORAGE_SETTINGS_KEY = 'vidya_lms_settings_v1';
@@ -603,8 +604,12 @@ function readLocalStudents() {
 
 function writeLocalStudents(students) {
   if (typeof window === 'undefined') return;
-  window.localStorage.setItem(STORAGE_STUDENTS_KEY, JSON.stringify(students));
-  window.dispatchEvent(new CustomEvent(LOCAL_EVENT_NAME));
+  try {
+    window.localStorage.setItem(STORAGE_STUDENTS_KEY, JSON.stringify(students));
+    window.dispatchEvent(new CustomEvent(LOCAL_EVENT_NAME));
+  } catch {
+    throw new Error('Browser local storage is full. Connect Vercel Blob / Firebase or clear old demo entries.');
+  }
 }
 
 function readLocalSettings() {
@@ -874,6 +879,9 @@ export async function submitStudentRegistration(formData) {
     paymentMode: effectiveMode,
     utr: String(formData.utr || '').trim(),
     paymentScreenshot: String(formData.paymentScreenshot || ''),
+    studentPhoto: String(formData.studentPhoto || ''),
+    aadhaarFrontPhoto: String(formData.aadhaarFrontPhoto || ''),
+    aadhaarBackPhoto: String(formData.aadhaarBackPhoto || ''),
     claimedAmount,
     amountPaid: 0,
     payments: [],
@@ -930,6 +938,10 @@ export async function createWalkInStudent(formData) {
     lifecycleStatus: 'active',
     paymentMode: formData.paymentMode || 'Cash / Counter',
     utr: String(formData.utr || '').trim(),
+    paymentScreenshot: String(formData.paymentScreenshot || ''),
+    studentPhoto: String(formData.studentPhoto || ''),
+    aadhaarFrontPhoto: String(formData.aadhaarFrontPhoto || ''),
+    aadhaarBackPhoto: String(formData.aadhaarBackPhoto || ''),
     amountPaid,
     payments,
     lastReminderDate: '',
@@ -944,7 +956,17 @@ export async function createWalkInStudent(formData) {
 
 export async function approveStudentRegistration(
   studentId,
-  { seatNumber, customFee, amountPaid, startDate, paymentMode, utr } = {}
+  {
+    seatNumber,
+    customFee,
+    amountPaid,
+    startDate,
+    paymentMode,
+    utr,
+    studentPhoto,
+    aadhaarFrontPhoto,
+    aadhaarBackPhoto,
+  } = {}
 ) {
   const existing = await getStudentById(studentId);
   if (!existing) throw new Error('Student record not found');
@@ -993,6 +1015,11 @@ export async function approveStudentRegistration(
     lifecycleStatus: 'active',
     paymentMode: effectiveMode,
     utr: utr !== undefined ? utr : existing.utr,
+    studentPhoto: studentPhoto !== undefined ? studentPhoto : existing.studentPhoto || '',
+    aadhaarFrontPhoto:
+      aadhaarFrontPhoto !== undefined ? aadhaarFrontPhoto : existing.aadhaarFrontPhoto || '',
+    aadhaarBackPhoto:
+      aadhaarBackPhoto !== undefined ? aadhaarBackPhoto : existing.aadhaarBackPhoto || '',
     amountPaid: paidNum,
     payments,
   };
@@ -1193,15 +1220,30 @@ export async function updateStudentDetails(studentId, patch) {
 }
 
 export async function removeStudentRecord(studentId) {
+  const existing = await getStudentById(studentId);
+  const blobUrlsToDelete = existing
+    ? [
+        existing.studentPhoto,
+        existing.aadhaarFrontPhoto,
+        existing.aadhaarBackPhoto,
+        existing.paymentScreenshot,
+        existing.pendingRenewalScreenshot,
+      ].filter(isRemoteBlobUrl)
+    : [];
+
   if (!isFirebaseConfigured() || !firestoreReady) {
     const filtered = readLocalStudents().filter((s) => s.id !== studentId);
     writeLocalStudents(filtered);
-    return;
+  } else {
+    const services = await getFirebaseServices();
+    const { db, firestoreModule } = services;
+    await firestoreModule.deleteDoc(firestoreModule.doc(db, 'library_students', studentId));
   }
 
-  const services = await getFirebaseServices();
-  const { db, firestoreModule } = services;
-  await firestoreModule.deleteDoc(firestoreModule.doc(db, 'library_students', studentId));
+  if (blobUrlsToDelete.length > 0) {
+    const token = await getLibraryAdminToken();
+    await deleteRemoteBlobUrls(blobUrlsToDelete, token);
+  }
 }
 
 export async function recordReminderSent(studentId, channel = 'whatsapp') {
@@ -1524,6 +1566,8 @@ export function exportStudentsToCSV(students) {
     'Days Note',
     'Total Paid (INR)',
     'UTR / Ref',
+    'Student Photo',
+    'Aadhaar KYC',
   ];
 
   const escapeCSV = (val) => {
@@ -1550,6 +1594,12 @@ export function exportStudentsToCSV(students) {
     s.daysNote,
     s.totalPaid,
     s.utr || '',
+    s.studentPhoto ? 'Uploaded' : 'Missing',
+    s.aadhaarFrontPhoto && s.aadhaarBackPhoto
+      ? 'Front + Back'
+      : s.aadhaarFrontPhoto || s.aadhaarBackPhoto
+        ? 'Partial'
+        : 'Pending',
   ]);
 
   const csvContent = [headers, ...rows]
@@ -1652,6 +1702,20 @@ export async function changeLibraryAdminPassword(newPassword) {
       );
     }
     throw err;
+  }
+}
+
+export async function getLibraryAdminToken() {
+  if (typeof window === 'undefined' || !isFirebaseConfigured()) return '';
+  try {
+    const services = await getFirebaseServices();
+    const user = services?.auth?.currentUser;
+    if (!user || String(user.email || '').toLowerCase() !== ALLOWED_ADMIN_EMAIL) {
+      return '';
+    }
+    return await user.getIdToken();
+  } catch {
+    return '';
   }
 }
 

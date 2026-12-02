@@ -4,8 +4,10 @@ import {
   AlertTriangle,
   Armchair,
   Bell,
+  Camera,
   CheckCircle2,
   Clock,
+  CreditCard,
   Database,
   Download,
   Edit3,
@@ -33,7 +35,9 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import KycImage from '../components/KycImage';
 import VidyaLogo from '../components/Logo';
+import StudentKycUploadGrid from '../components/StudentKycUploadGrid';
 import {
   ALLOWED_ADMIN_EMAIL,
   DEFAULT_LIBRARY_SETTINGS,
@@ -48,6 +52,7 @@ import {
   exportStudentsToCSV,
   findPlan,
   formatDateDisplay,
+  getLibraryAdminToken,
   getSeatLabels,
   getShiftPlanPrice,
   getTodayISO,
@@ -67,6 +72,7 @@ import {
   updateLibrarySettings,
   updateStudentDetails,
 } from '../services/libraryStore';
+import { compressImageFile, deleteRemoteBlobUrls } from '../utils/imageUpload';
 import '../styles/library-lms.css';
 
 const STATUS_META = {
@@ -86,30 +92,14 @@ const FILTER_PILLS = [
   { id: 'left', label: 'Left' },
 ];
 
-function resizeImageToDataUrl(file, maxDim = 500) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Could not read selected image file.'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Invalid image format. Please choose PNG or JPG.'));
-      img.onload = () => {
-        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-        const width = Math.max(1, Math.round(img.width * scale));
-        const height = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, width, height);
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/png', 0.92));
-      };
-      img.src = String(reader.result || '');
-    };
-    reader.readAsDataURL(file);
-  });
+function getInitials(name) {
+  const parts = String(name || 'VL')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return 'VL';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
 export default function LibraryAdmin() {
@@ -143,7 +133,7 @@ export default function LibraryAdmin() {
   const [toastMsg, setToastMsg] = useState('');
   const [sendingBulk, setSendingBulk] = useState(false);
   const [qrModalStudent, setQrModalStudent] = useState(null);
-  const [previewScreenshot, setPreviewScreenshot] = useState(null);
+  const [previewDocsStudent, setPreviewDocsStudent] = useState(null);
 
   // Modal state: { type: 'walkin' | 'approve' | 'renew' | 'edit' | 'rejoin', student?: object, presetSeat?: string }
   const [modal, setModal] = useState(null);
@@ -768,52 +758,98 @@ export default function LibraryAdmin() {
                       ) : (
                         filteredStudents.map((st) => {
                           const meta = STATUS_META[st.computedStatus] || STATUS_META.active;
+                          const kycCount = [
+                            st.studentPhoto,
+                            st.aadhaarFrontPhoto,
+                            st.aadhaarBackPhoto,
+                          ].filter(Boolean).length;
                           return (
                             <tr key={st.id}>
                               <td>
-                                <div style={{ fontWeight: 700, color: 'var(--text-dark)' }}>{st.name}</div>
-                                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                                  {st.phone} · {st.regId}
-                                </div>
-                                {st.utr && (
-                                  <div style={{ fontSize: 11, color: '#1d4ed8' }}>
-                                    UTR: {st.utr}
-                                  </div>
-                                )}
-                                {st.pendingRenewalUtr && (
-                                  <div style={{ fontSize: 11, color: '#b45309', fontWeight: 700 }}>
-                                    Renewal UTR: {st.pendingRenewalUtr}
-                                  </div>
-                                )}
-                                {(st.paymentScreenshot || st.pendingRenewalScreenshot) && (
+                                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
                                   <button
                                     type="button"
+                                    className="lms-avatar-btn"
                                     onClick={() =>
-                                      setPreviewScreenshot({
-                                        name: st.name,
-                                        regId: st.regId,
-                                        utr: st.pendingRenewalUtr || st.utr,
-                                        src: st.pendingRenewalScreenshot || st.paymentScreenshot,
-                                      })
+                                      kycCount > 0 || st.paymentScreenshot || st.pendingRenewalScreenshot
+                                        ? setPreviewDocsStudent(st)
+                                        : setModal({ type: 'edit', student: st })
                                     }
-                                    style={{
-                                      marginTop: 4,
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      gap: 4,
-                                      fontSize: 11,
-                                      fontWeight: 700,
-                                      color: '#1d4ed8',
-                                      background: '#eff6ff',
-                                      border: '1px solid #bfdbfe',
-                                      padding: '2px 8px',
-                                      borderRadius: 999,
-                                      cursor: 'pointer',
-                                    }}
+                                    title={
+                                      kycCount > 0
+                                        ? 'View student photo & Aadhaar'
+                                        : 'Upload student photo & Aadhaar'
+                                    }
                                   >
-                                    <Eye size={11} /> View Payment Screenshot
+                                    <KycImage
+                                      src={st.studentPhoto}
+                                      alt={st.name}
+                                      className="lms-avatar-img"
+                                      fallback={
+                                        <span className="lms-avatar-initials">
+                                          {getInitials(st.name)}
+                                        </span>
+                                      }
+                                    />
                                   </button>
-                                )}
+                                  <div style={{ minWidth: 0 }}>
+                                    <div style={{ fontWeight: 700, color: 'var(--text-dark)' }}>{st.name}</div>
+                                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                                      {st.phone} · {st.regId}
+                                    </div>
+                                    {st.utr && (
+                                      <div style={{ fontSize: 11, color: '#1d4ed8' }}>
+                                        UTR: {st.utr}
+                                      </div>
+                                    )}
+                                    {st.pendingRenewalUtr && (
+                                      <div style={{ fontSize: 11, color: '#b45309', fontWeight: 700 }}>
+                                        Renewal UTR: {st.pendingRenewalUtr}
+                                      </div>
+                                    )}
+                                    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                                      {kycCount > 0 ? (
+                                        <button
+                                          type="button"
+                                          className="lms-doc-pill"
+                                          onClick={() => setPreviewDocsStudent(st)}
+                                        >
+                                          <CreditCard size={11} /> Photo &amp; Aadhaar ({kycCount}/3)
+                                        </button>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          className="lms-doc-pill missing"
+                                          onClick={() => setModal({ type: 'edit', student: st })}
+                                        >
+                                          <Camera size={11} /> + Add Photo / Aadhaar
+                                        </button>
+                                      )}
+                                      {(st.paymentScreenshot || st.pendingRenewalScreenshot) && (
+                                        <button
+                                          type="button"
+                                          onClick={() => setPreviewDocsStudent(st)}
+                                          style={{
+                                            marginTop: 4,
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: 4,
+                                            fontSize: 11,
+                                            fontWeight: 700,
+                                            color: '#1d4ed8',
+                                            background: '#eff6ff',
+                                            border: '1px solid #bfdbfe',
+                                            padding: '2px 8px',
+                                            borderRadius: 999,
+                                            cursor: 'pointer',
+                                          }}
+                                        >
+                                          <Eye size={11} /> Payment Proof
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
                               </td>
                               <td>
                                 <div style={{ fontWeight: 700 }}>
@@ -909,9 +945,9 @@ export default function LibraryAdmin() {
                                     type="button"
                                     className="lms-btn lms-btn-outline lms-btn-sm"
                                     onClick={() => setModal({ type: 'edit', student: st })}
-                                    title="Edit student details or adjust fee"
+                                    title="Edit student details, KYC docs, or adjust fee"
                                   >
-                                    <Edit3 size={13} /> Edit Fee
+                                    <Edit3 size={13} /> Edit / KYC
                                   </button>
 
                                   {st.computedStatus === 'left' ? (
@@ -992,17 +1028,50 @@ export default function LibraryAdmin() {
                   >
                     {(() => {
                       const occ = metrics.occupiedSeats[selectedSeat];
+                      const hasAnyDocs = Boolean(
+                        occ.studentPhoto || occ.aadhaarFrontPhoto || occ.aadhaarBackPhoto || occ.paymentScreenshot
+                      );
                       return (
                         <>
-                          <div>
-                            <strong style={{ fontSize: 15 }}>
-                              Seat {selectedSeat}: {occ.name}
-                            </strong>
-                            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>
-                              {occ.phone} · {occ.planName} · Valid till {occ.formattedExpiryDate} ({occ.daysNote})
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                            <button
+                              type="button"
+                              className="lms-avatar-btn"
+                              onClick={() =>
+                                hasAnyDocs
+                                  ? setPreviewDocsStudent(occ)
+                                  : setModal({ type: 'edit', student: occ })
+                              }
+                              title={hasAnyDocs ? 'View student photo & Aadhaar' : 'Upload photo & Aadhaar'}
+                            >
+                              <KycImage
+                                src={occ.studentPhoto}
+                                alt={occ.name}
+                                className="lms-avatar-img"
+                                fallback={<span className="lms-avatar-initials">{getInitials(occ.name)}</span>}
+                              />
+                            </button>
+                            <div>
+                              <strong style={{ fontSize: 15 }}>
+                                Seat {selectedSeat}: {occ.name}
+                              </strong>
+                              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>
+                                {occ.phone} · {occ.planName} · Valid till {occ.formattedExpiryDate} ({occ.daysNote})
+                              </div>
                             </div>
                           </div>
                           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="lms-btn lms-btn-outline lms-btn-sm"
+                              onClick={() =>
+                                hasAnyDocs
+                                  ? setPreviewDocsStudent(occ)
+                                  : setModal({ type: 'edit', student: occ })
+                              }
+                            >
+                              <CreditCard size={13} /> {hasAnyDocs ? 'Photo & Aadhaar' : 'Upload KYC'}
+                            </button>
                             <button
                               type="button"
                               className="lms-btn lms-btn-amber lms-btn-sm"
@@ -1215,6 +1284,7 @@ export default function LibraryAdmin() {
       {/* ── Modals ── */}
       {modal && (
         <StudentActionModal
+          key={`${modal.type}-${modal.student?.id || modal.presetSeat || 'new'}`}
           modal={modal}
           settings={settings}
           occupiedSeats={metrics.occupiedSeats}
@@ -1243,10 +1313,15 @@ export default function LibraryAdmin() {
         />
       )}
 
-      {previewScreenshot && (
-        <ScreenshotPreviewModal
-          info={previewScreenshot}
-          onClose={() => setPreviewScreenshot(null)}
+      {previewDocsStudent && (
+        <StudentDocsPreviewModal
+          student={previewDocsStudent}
+          onClose={() => setPreviewDocsStudent(null)}
+          onEditDocs={() => {
+            const target = previewDocsStudent;
+            setPreviewDocsStudent(null);
+            setModal({ type: 'edit', student: target });
+          }}
         />
       )}
     </div>
@@ -1591,10 +1666,15 @@ function SettingsTabPanel({ settings, onSaved, onExport }) {
 
   const handleQrUpload = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     setQrError('');
     try {
-      const resized = await resizeImageToDataUrl(file, 500);
+      const resized = await compressImageFile(file, {
+        maxDim: 500,
+        quality: 0.92,
+        mimeType: 'image/png',
+      });
       setQrDataUrl(resized);
     } catch (err) {
       setQrError(err?.message || 'Unable to process image.');
@@ -2028,6 +2108,14 @@ function StudentActionModal({
   });
   const [paymentMode, setPaymentMode] = useState(normalizedInitialMode);
   const [utr, setUtr] = useState(st.utr || '');
+  const [studentPhoto, setStudentPhoto] = useState(st.studentPhoto || '');
+  const [aadhaarFrontPhoto, setAadhaarFrontPhoto] = useState(st.aadhaarFrontPhoto || '');
+  const [aadhaarBackPhoto, setAadhaarBackPhoto] = useState(st.aadhaarBackPhoto || '');
+  const [kycPreviews, setKycPreviews] = useState({
+    studentPhoto: '',
+    aadhaarFrontPhoto: '',
+    aadhaarBackPhoto: '',
+  });
   const [editablePayments, setEditablePayments] = useState(() =>
     Array.isArray(st.payments) ? [...st.payments] : []
   );
@@ -2042,6 +2130,24 @@ function StudentActionModal({
   );
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
+
+  const handleKycChange = (field, storedUrl, previewUrl) => {
+    setErr('');
+    if (field === 'studentPhoto') setStudentPhoto(storedUrl);
+    else if (field === 'aadhaarFrontPhoto') setAadhaarFrontPhoto(storedUrl);
+    else if (field === 'aadhaarBackPhoto') setAadhaarBackPhoto(storedUrl);
+    setKycPreviews((prev) => ({ ...prev, [field]: previewUrl || '' }));
+  };
+
+  const cleanupReplacedKycBlobs = async () => {
+    const oldUrls = [st.studentPhoto, st.aadhaarFrontPhoto, st.aadhaarBackPhoto];
+    const currentSet = new Set([studentPhoto, aadhaarFrontPhoto, aadhaarBackPhoto]);
+    const removed = oldUrls.filter((u) => u && !currentSet.has(u));
+    if (removed.length > 0) {
+      const token = await getLibraryAdminToken();
+      await deleteRemoteBlobUrls(removed, token);
+    }
+  };
 
   const handleRemovePaymentEntry = (idx) => {
     const next = editablePayments.filter((_, i) => i !== idx);
@@ -2106,6 +2212,9 @@ function StudentActionModal({
           amountPaid,
           paymentMode,
           utr,
+          studentPhoto,
+          aadhaarFrontPhoto,
+          aadhaarBackPhoto,
         });
         onDone(`Walk-in student ${name} added and activated.`);
       } else if (modal.type === 'approve') {
@@ -2116,7 +2225,11 @@ function StudentActionModal({
           startDate,
           paymentMode,
           utr,
+          studentPhoto,
+          aadhaarFrontPhoto,
+          aadhaarBackPhoto,
         });
+        await cleanupReplacedKycBlobs();
         onDone(`${st.name} approved and seat ${seatNumber || 'assigned'} activated!`);
       } else if (modal.type === 'renew') {
         if (renewActionMode === 'adjust_current') {
@@ -2151,8 +2264,12 @@ function StudentActionModal({
           adjustedCyclePaid: amountPaid,
           replaceAllPayments,
           paymentMode,
+          studentPhoto,
+          aadhaarFrontPhoto,
+          aadhaarBackPhoto,
         });
-        onDone(`Updated details & collection for ${name}.`);
+        await cleanupReplacedKycBlobs();
+        onDone(`Updated details & KYC for ${name}.`);
       } else if (modal.type === 'rejoin') {
         await rejoinLibraryStudent(st.id, {
           seatNumber,
@@ -2181,9 +2298,14 @@ function StudentActionModal({
     (s) => !occupiedSeats[s] || occupiedSeats[s].id === st.id
   );
 
+  const isWideModal = ['walkin', 'edit', 'approve'].includes(modal.type);
+
   return (
     <div className="lms-modal-backdrop" onClick={onClose}>
-      <div className="lms-modal" onClick={(e) => e.stopPropagation()}>
+      <div
+        className={`lms-modal ${isWideModal ? 'lms-modal-wide' : ''}`}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
           <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 20 }}>
             {titles[modal.type]}
@@ -2223,7 +2345,7 @@ function StudentActionModal({
             )}
             {st.paymentScreenshot && (
               <div style={{ marginTop: 8 }}>
-                <img
+                <KycImage
                   src={st.paymentScreenshot}
                   alt="Student payment proof"
                   style={{ maxHeight: 170, borderRadius: 8, border: '1px solid var(--border)' }}
@@ -2402,6 +2524,20 @@ function StudentActionModal({
               <div className="lms-field lms-form-full">
                 <label>UTR / Payment Reference (if UPI)</label>
                 <input value={utr} onChange={(e) => setUtr(e.target.value)} placeholder="Optional UTR number" />
+              </div>
+            )}
+
+            {(modal.type === 'walkin' || modal.type === 'edit' || modal.type === 'approve') && (
+              <div className="lms-form-full">
+                <StudentKycUploadGrid
+                  compact
+                  values={{ studentPhoto, aadhaarFrontPhoto, aadhaarBackPhoto }}
+                  previews={kycPreviews}
+                  onChangeField={handleKycChange}
+                  onError={setErr}
+                  title="Student Photo & Aadhaar Card (Front & Back)"
+                  subtitle="Upload student photo and both sides of Aadhaar card so staff can identify & verify the student."
+                />
               </div>
             )}
 
@@ -2599,18 +2735,29 @@ function StudentQrModal({ student, settings, onClose, onSendReminder, onSaved })
   );
 }
 
-function ScreenshotPreviewModal({ info, onClose }) {
+function StudentDocsPreviewModal({ student, onClose, onEditDocs }) {
+  const paymentProofSrc = student.pendingRenewalScreenshot || student.paymentScreenshot || '';
+  const docs = [
+    { key: 'studentPhoto', title: 'Student Photo (Identity)', src: student.studentPhoto },
+    { key: 'aadhaarFrontPhoto', title: 'Aadhaar Card — Front Side', src: student.aadhaarFrontPhoto },
+    { key: 'aadhaarBackPhoto', title: 'Aadhaar Card — Back Side', src: student.aadhaarBackPhoto },
+    {
+      key: 'paymentProof',
+      title: `Payment Proof${student.pendingRenewalUtr || student.utr ? ` (UTR: ${student.pendingRenewalUtr || student.utr})` : ''}`,
+      src: paymentProofSrc,
+    },
+  ].filter((d) => Boolean(d.src));
+
   return (
     <div className="lms-modal-backdrop" onClick={onClose}>
-      <div className="lms-modal" onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+      <div className="lms-modal lms-modal-wide" onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
           <div>
-            <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 19 }}>
-              Payment Proof: {info.name}
+            <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 20 }}>
+              Student Identity &amp; Documents: {student.name}
             </h3>
             <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              {info.regId}
-              {info.utr ? ` · UTR: ${info.utr}` : ''}
+              {student.regId} · {student.phone} · Seat {student.seatNumber || 'Unassigned'} · {student.shift}
             </p>
           </div>
           <button
@@ -2621,12 +2768,41 @@ function ScreenshotPreviewModal({ info, onClose }) {
             <X size={20} />
           </button>
         </div>
-        <div style={{ textAlign: 'center', background: 'var(--off-white)', padding: 12, borderRadius: 10, border: '1px solid var(--border)' }}>
-          <img
-            src={info.src}
-            alt={`Payment screenshot from ${info.name}`}
-            style={{ maxWidth: '100%', maxHeight: '65vh', borderRadius: 8 }}
-          />
+
+        {docs.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: 28, background: 'var(--off-white)', borderRadius: 12, border: '1px solid var(--border)' }}>
+            <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 12 }}>
+              No Student Photo or Aadhaar Card uploaded yet for {student.name}.
+            </p>
+            <button type="button" className="lms-btn lms-btn-primary lms-btn-sm" onClick={onEditDocs}>
+              <Upload size={14} /> Upload Photo &amp; Aadhaar Now
+            </button>
+          </div>
+        ) : (
+          <div className="lms-docs-preview-grid">
+            {docs.map((item) => (
+              <div key={item.key} className="lms-doc-preview-card">
+                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dark)' }}>
+                  {item.title}
+                </div>
+                <KycImage src={item.src} alt={`${student.name} - ${item.title}`} />
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, gap: 10, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+            {[student.studentPhoto, student.aadhaarFrontPhoto, student.aadhaarBackPhoto].filter(Boolean).length}/3 KYC documents attached
+          </span>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="lms-btn lms-btn-outline lms-btn-sm" onClick={onEditDocs}>
+              <Edit3 size={13} /> Upload / Update Docs
+            </button>
+            <button type="button" className="lms-btn lms-btn-primary lms-btn-sm" onClick={onClose}>
+              Close
+            </button>
+          </div>
         </div>
       </div>
     </div>

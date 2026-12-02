@@ -15,7 +15,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!assets/|favicon|logo|icons|static-loader).*)",
+      "source": "/((?!api/|assets/|favicon|logo|icons|static-loader).*)",
       "has": [
         {
           "type": "host",
@@ -24,6 +24,6 @@
       ],
       "destination": "/library-admin.html"
     },
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }

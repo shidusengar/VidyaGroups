@@ -17,6 +17,13 @@ import {
   UserPlus,
 } from 'lucide-react';
 import VidyaLogo from './Logo';
+import StudentKycUploadGrid from './StudentKycUploadGrid';
+import {
+  PAYMENT_PROOF_SLOT,
+  compressImageFile,
+  isPrivateBlobUrl,
+  uploadKycOrProofImage,
+} from '../utils/imageUpload';
 import {
   DEFAULT_LIBRARY_SETTINGS,
   LIBRARY_SHIFT_OPTIONS,
@@ -58,32 +65,6 @@ function buildIdCardQrUrl(pass) {
   return `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=${encodeURIComponent(data)}`;
 }
 
-function compressProofImage(file, maxDim = 550) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Could not read screenshot file.'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Invalid image format. Please choose PNG or JPG.'));
-      img.onload = () => {
-        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-        const width = Math.max(1, Math.round(img.width * scale));
-        const height = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, width, height);
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', 0.78));
-      };
-      img.src = String(reader.result || '');
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
 const COURSE_OPTIONS = [
   'UPSC Aspirant',
   'SSC / Banking',
@@ -114,6 +95,7 @@ export default function LibraryRegistrationForm({
   const [renewalDismissed, setRenewalDismissed] = useState(false);
   const [renewalUtr, setRenewalUtr] = useState('');
   const [renewalScreenshot, setRenewalScreenshot] = useState('');
+  const [renewalPreview, setRenewalPreview] = useState('');
   const [renewalBusy, setRenewalBusy] = useState(false);
   const [renewalSubmitted, setRenewalSubmitted] = useState(false);
 
@@ -138,6 +120,12 @@ export default function LibraryRegistrationForm({
   const [showSeatGrid, setShowSeatGrid] = useState(!compact);
   const [submittedPass, setSubmittedPass] = useState(null);
   const [idCardPhoto, setIdCardPhoto] = useState('');
+  const [kycPreviews, setKycPreviews] = useState({
+    studentPhoto: '',
+    aadhaarFrontPhoto: '',
+    aadhaarBackPhoto: '',
+  });
+  const [paymentPreview, setPaymentPreview] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(() => {
     if (typeof window === 'undefined') return null;
     try {
@@ -160,6 +148,9 @@ export default function LibraryRegistrationForm({
     startDate: getTodayISO(),
     seatNumber: '',
     lockerRequired: false,
+    studentPhoto: '',
+    aadhaarFrontPhoto: '',
+    aadhaarBackPhoto: '',
     notes: '',
     paymentMode: 'Will Pay at Library Desk / Counter',
     utr: '',
@@ -280,16 +271,25 @@ export default function LibraryRegistrationForm({
     await completeRegistration();
   };
 
+  const handleKycFieldChange = (field, storedUrl, previewUrl) => {
+    setError('');
+    setForm((prev) => ({ ...prev, [field]: storedUrl }));
+    setKycPreviews((prev) => ({ ...prev, [field]: previewUrl || '' }));
+  };
+
   const handleScreenshotUpload = async (e, isRenewal = false) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     setError('');
     try {
-      const compressed = await compressProofImage(file, 550);
+      const { storedUrl, previewUrl } = await uploadKycOrProofImage(file, PAYMENT_PROOF_SLOT);
       if (isRenewal) {
-        setRenewalScreenshot(compressed);
+        setRenewalScreenshot(storedUrl);
+        setRenewalPreview(previewUrl);
       } else {
-        updateField('paymentScreenshot', compressed);
+        updateField('paymentScreenshot', storedUrl);
+        setPaymentPreview(previewUrl);
       }
     } catch (err) {
       setError(err?.message || 'Could not process screenshot image.');
@@ -298,10 +298,15 @@ export default function LibraryRegistrationForm({
 
   const handleIdPhotoUpload = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     setError('');
     try {
-      const compressed = await compressProofImage(file, 320);
+      const compressed = await compressImageFile(file, {
+        maxDim: 340,
+        maxChars: 55000,
+        quality: 0.78,
+      });
       setIdCardPhoto(compressed);
     } catch (err) {
       setError(err?.message || 'Could not load photo for ID card.');
@@ -312,6 +317,8 @@ export default function LibraryRegistrationForm({
     const defaultPlan = findPlan(settings, preselectedPlanId);
     setSubmittedPass(null);
     setIdCardPhoto('');
+    setKycPreviews({ studentPhoto: '', aadhaarFrontPhoto: '', aadhaarBackPhoto: '' });
+    setPaymentPreview('');
     setStep(1);
     setError('');
     setForm({
@@ -324,6 +331,9 @@ export default function LibraryRegistrationForm({
       startDate: getTodayISO(),
       seatNumber: '',
       lockerRequired: false,
+      studentPhoto: '',
+      aadhaarFrontPhoto: '',
+      aadhaarBackPhoto: '',
       notes: '',
       paymentMode: 'Will Pay at Library Desk / Counter',
       utr: '',
@@ -333,6 +343,11 @@ export default function LibraryRegistrationForm({
 
   const buildOwnerWhatsAppLink = (pass) => {
     const ownerPhone = String(settings.whatsappNumber || '919999893075').replace(/\D/g, '');
+    const kycFlags = [
+      pass.studentPhoto ? 'Photo ✓' : null,
+      pass.aadhaarFrontPhoto ? 'Aadhaar Front ✓' : null,
+      pass.aadhaarBackPhoto ? 'Aadhaar Back ✓' : null,
+    ].filter(Boolean);
     const msg = [
       `Hello Vidya Library, I just submitted my online registration:`,
       `Reg ID: ${pass.regId}`,
@@ -343,6 +358,7 @@ export default function LibraryRegistrationForm({
       `Shift: ${pass.shift || SHIFT_OPTIONS[0]}`,
       `Valid: ${pass.formattedStartDate} to ${pass.formattedExpiryDate}`,
       `Payment: ${pass.paymentMode}${pass.amountPaid ? ` (₹${pass.amountPaid})` : ''}${pass.utr ? ` | UTR: ${pass.utr}` : ''}`,
+      ...(kycFlags.length ? [`KYC Uploaded: ${kycFlags.join(', ')}`] : []),
     ].join('\n');
     return `https://wa.me/${ownerPhone}?text=${encodeURIComponent(msg)}`;
   };
@@ -567,14 +583,17 @@ export default function LibraryRegistrationForm({
                 {renewalScreenshot && (
                   <>
                     <img
-                      src={renewalScreenshot}
+                      src={renewalPreview || renewalScreenshot}
                       alt="Renewal proof"
                       style={{ height: 48, borderRadius: 6, border: '1px solid var(--border)' }}
                     />
                     <button
                       type="button"
                       className="lms-btn lms-btn-outline lms-btn-sm"
-                      onClick={() => setRenewalScreenshot('')}
+                      onClick={() => {
+                        setRenewalScreenshot('');
+                        setRenewalPreview('');
+                      }}
                     >
                       Remove
                     </button>
@@ -812,6 +831,22 @@ export default function LibraryRegistrationForm({
                 Need dedicated book locker facility (nominal extra charge at counter)
               </label>
             </div>
+
+            <div className="lms-form-full">
+              <StudentKycUploadGrid
+                values={{
+                  studentPhoto: form.studentPhoto,
+                  aadhaarFrontPhoto: form.aadhaarFrontPhoto,
+                  aadhaarBackPhoto: form.aadhaarBackPhoto,
+                }}
+                previews={kycPreviews}
+                onChangeField={handleKycFieldChange}
+                onError={setError}
+                compact={compact}
+                title="Student Identity & Aadhaar Card Upload (Optional / Recommended)"
+                subtitle="Upload 1 passport/selfie photo + Aadhaar Card Front & Back so staff can easily identify & verify you."
+              />
+            </div>
           </div>
 
           {/* Online Registration Instant Coupon (₹100–₹200) */}
@@ -1031,14 +1066,17 @@ export default function LibraryRegistrationForm({
                     {form.paymentScreenshot && (
                       <>
                         <img
-                          src={form.paymentScreenshot}
+                          src={paymentPreview || form.paymentScreenshot}
                           alt="Payment proof"
                           style={{ height: 54, borderRadius: 6, border: '1px solid var(--border)' }}
                         />
                         <button
                           type="button"
                           className="lms-btn lms-btn-outline lms-btn-sm"
-                          onClick={() => updateField('paymentScreenshot', '')}
+                          onClick={() => {
+                            updateField('paymentScreenshot', '');
+                            setPaymentPreview('');
+                          }}
                         >
                           Remove
                         </button>
@@ -1122,8 +1160,13 @@ export default function LibraryRegistrationForm({
               <div className="lms-id-card-body">
                 <div className="lms-id-photo-col">
                   <div className="lms-id-photo-box">
-                    {idCardPhoto ? (
-                      <img src={idCardPhoto} alt={submittedPass.name} />
+                    {idCardPhoto ||
+                    kycPreviews.studentPhoto ||
+                    (!isPrivateBlobUrl(submittedPass.studentPhoto) && submittedPass.studentPhoto) ? (
+                      <img
+                        src={idCardPhoto || kycPreviews.studentPhoto || submittedPass.studentPhoto}
+                        alt={submittedPass.name}
+                      />
                     ) : (
                       <>
                         <span className="lms-id-initials">
@@ -1134,7 +1177,10 @@ export default function LibraryRegistrationForm({
                     )}
                   </div>
                   <label className="lms-id-photo-btn lms-no-print">
-                    <Camera size={12} /> {idCardPhoto ? 'Change Photo' : 'Add Photo'}
+                    <Camera size={12} />{' '}
+                    {idCardPhoto || kycPreviews.studentPhoto || submittedPass.studentPhoto
+                      ? 'Change Photo'
+                      : 'Add Photo'}
                     <input
                       type="file"
                       accept="image/*"
