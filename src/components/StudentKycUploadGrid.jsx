@@ -7,6 +7,7 @@ const SLOT_ICONS = {
   studentPhoto: User,
   aadhaarFrontPhoto: CreditCard,
   aadhaarBackPhoto: CreditCard,
+  guardianIdPhoto: CreditCard,
 };
 
 export default function StudentKycUploadGrid({
@@ -16,6 +17,10 @@ export default function StudentKycUploadGrid({
   onError,
   onPreview,
   compact = false,
+  slots = KYC_PHOTO_SLOTS,
+  scope = 'library',
+  idPrefix = 'lms-kyc-input',
+  accentColor = 'var(--library-color)',
   title = 'Student Photo & Aadhaar Card (Both Sides)',
   subtitle = 'Upload student face photo + Aadhaar Front & Back for identity verification.',
 }) {
@@ -29,7 +34,7 @@ export default function StudentKycUploadGrid({
     if (onError) onError('');
     setBusyField(slot.field);
     try {
-      const result = await uploadKycOrProofImage(file, slot);
+      const result = await uploadKycOrProofImage(file, { ...slot, scope: slot.scope || scope });
       onChangeField(slot.field, result.storedUrl, result.previewUrl);
     } catch (err) {
       if (onError) {
@@ -45,22 +50,23 @@ export default function StudentKycUploadGrid({
       <div className="lms-kyc-header">
         <div>
           <div className="lms-kyc-title">
-            <Camera size={15} color="var(--library-color)" />
+            <Camera size={15} color={accentColor} />
             <span>{title}</span>
           </div>
           {subtitle && <p className="lms-kyc-sub">{subtitle}</p>}
         </div>
         <span className="lms-kyc-counter">
-          {KYC_PHOTO_SLOTS.filter((s) => Boolean(values[s.field] || previews[s.field])).length}/3 Uploaded
+          {slots.filter((s) => Boolean(values[s.field] || previews[s.field])).length}/{slots.length} Uploaded
         </span>
       </div>
 
       <div className="lms-kyc-grid">
-        {KYC_PHOTO_SLOTS.map((slot) => {
+        {slots.map((slot) => {
           const Icon = SLOT_ICONS[slot.field] || CreditCard;
           const storedVal = values[slot.field] || '';
           const displaySrc = previews[slot.field] || storedVal;
           const isBusy = busyField === slot.field;
+          const inputId = `${idPrefix}-${slot.field}`;
 
           return (
             <div
@@ -92,14 +98,14 @@ export default function StudentKycUploadGrid({
 
               <div className="lms-kyc-actions">
                 <label
-                  htmlFor={`lms-kyc-input-${slot.field}`}
+                  htmlFor={inputId}
                   className="lms-btn lms-btn-outline lms-btn-sm lms-kyc-upload-btn"
                 >
                   <Upload size={13} />
                   {isBusy ? 'Uploading...' : displaySrc ? 'Change' : 'Upload Photo'}
                   <input
-                    id={`lms-kyc-input-${slot.field}`}
-                    name={slot.field}
+                    id={inputId}
+                    name={`${scope}-${slot.field}`}
                     type="file"
                     accept="image/*"
                     disabled={Boolean(busyField)}

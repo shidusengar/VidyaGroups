@@ -1,7 +1,7 @@
 import { del } from '@vercel/blob';
 import {
   hasVercelBlobCredentials,
-  isVercelBlobUrl,
+  isAllowedVidyaBlobUrl,
   verifyFirebaseAdminRequest,
 } from './_blobUtils.js';
 
@@ -15,7 +15,7 @@ export async function POST(request) {
 
     const body = await request.json();
     const urls = Array.isArray(body?.urls)
-      ? body.urls.filter((u) => isVercelBlobUrl(u))
+      ? body.urls.filter((u) => isAllowedVidyaBlobUrl(u))
       : [];
 
     if (urls.length === 0) {

@@ -1469,3 +1469,228 @@
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ── Unified Admin Switcher & Hostel Management Styles (.hms-*) ───────────── */
+
+.vidya-portal-bar {
+  background: #ffffff;
+  border-bottom: 1px solid var(--border);
+  padding: 10px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+
+.vidya-portal-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.vidya-portal-brand strong {
+  display: block;
+  font-size: 14px;
+  color: var(--text-dark);
+}
+
+.vidya-portal-brand span {
+  display: block;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.vidya-portal-switcher {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vidya-mod-btn {
+  border: 1.5px solid var(--border);
+  background: var(--off-white);
+  color: var(--text-mid);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 7px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.vidya-mod-btn.active.library {
+  background: var(--library-color);
+  border-color: var(--library-color);
+  color: #ffffff;
+}
+
+.vidya-mod-btn.active.hostel {
+  background: var(--hostel-color);
+  border-color: var(--hostel-color);
+  color: #ffffff;
+}
+
+.lms-tab.hms-tab-active {
+  background: var(--hostel-color);
+  border-color: var(--hostel-color);
+  color: #ffffff;
+}
+
+.hms-floor-picker {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  background: var(--off-white);
+}
+
+.hms-floor-group {
+  margin-top: 12px;
+}
+
+.hms-floor-title {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--hostel-dark);
+  margin-bottom: 8px;
+}
+
+.hms-rooms-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 10px;
+}
+
+.hms-room-mini-card {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+}
+
+.hms-room-mini-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+
+.hms-room-mini-head span {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.hms-bed-pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.hms-bed-btn {
+  border: 1.5px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hms-bed-btn.available {
+  background: #f0fdf4;
+  border-color: #86efac;
+  color: #166534;
+}
+
+.hms-bed-btn.selected {
+  background: var(--hostel-color);
+  border-color: var(--hostel-color);
+  color: #ffffff;
+}
+
+.hms-bed-btn.occupied {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #94a3b8;
+  cursor: not-allowed;
+  text-decoration: line-through;
+}
+
+.hms-admin-rooms-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.hms-admin-room-card {
+  background: var(--off-white);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.hms-admin-room-card.maintenance {
+  background: #fffbeb;
+  border-color: #fcd34d;
+}
+
+.hms-admin-room-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 10px;
+}
+
+.hms-admin-beds-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hms-admin-bed-row {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  cursor: pointer;
+  text-align: left;
+}
+
+.hms-admin-bed-row.free:hover {
+  border-color: #16a34a;
+  background: #f0fdf4;
+}
+
+.hms-admin-bed-row.occupied {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1e3a8a;
+}
+
+.hms-admin-bed-row.leave {
+  background: #fefce8;
+  border-color: #fde047;
+  color: #854d0e;
+}
+
+@media screen and (max-width: 640px) {
+  .vidya-portal-bar {
+    padding: 10px 14px;
+  }
+  .vidya-mod-btn {
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+}

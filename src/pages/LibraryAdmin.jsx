@@ -104,11 +104,12 @@ function getInitials(name) {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-export default function LibraryAdmin() {
+export default function LibraryAdmin({ embedded = false, onSwitchModule = null }) {
   const [storeState, setStoreState] = useState({
     students: [],
     settings: DEFAULT_LIBRARY_SETTINGS,
     metrics: computeDashboardMetrics([], DEFAULT_LIBRARY_SETTINGS),
+    auditLogs: [],
     mode: 'local',
     loading: false,
     error: '',
@@ -146,12 +147,10 @@ export default function LibraryAdmin() {
   const [modal, setModal] = useState(null);
 
   useEffect(() => {
-    const unsubStore = subscribeLibraryStore((snap) => setStoreState(snap));
     const unsubAuth = subscribeLibraryAuth((user) => {
       setAdminUser(user);
     });
     return () => {
-      unsubStore();
       unsubAuth();
     };
   }, []);
@@ -159,7 +158,16 @@ export default function LibraryAdmin() {
   const isAuthenticated =
     Boolean(adminUser) &&
     String(adminUser?.email || '').toLowerCase() === ALLOWED_ADMIN_EMAIL;
-  const { students, settings, metrics, mode } = storeState;
+
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    const unsubStore = subscribeLibraryStore((snap) => setStoreState(snap));
+    return () => {
+      unsubStore();
+    };
+  }, [isAuthenticated]);
+
+  const { students, settings, metrics, auditLogs = [], mode } = storeState;
 
   const showToast = (msg) => {
     setToastMsg(msg);
@@ -362,10 +370,12 @@ export default function LibraryAdmin() {
 
   return (
     <div className="lms-admin-shell">
-      <Helmet bodyAttributes={{ class: 'theme-library' }}>
-        <title>Library Management Dashboard | Vidya Library</title>
-        <meta name="robots" content="noindex, nofollow" />
-      </Helmet>
+      {!embedded && (
+        <Helmet bodyAttributes={{ class: 'theme-library' }}>
+          <title>Library Management Dashboard | Vidya Library</title>
+          <meta name="robots" content="noindex, nofollow" />
+        </Helmet>
+      )}
 
       <div className="lms-admin-container">
         {!isAuthenticated ? (
@@ -548,6 +558,15 @@ export default function LibraryAdmin() {
               </div>
 
               <div className="lms-topbar-actions">
+                {onSwitchModule && (
+                  <button
+                    type="button"
+                    className="lms-btn lms-btn-outline"
+                    onClick={() => onSwitchModule('hostel')}
+                  >
+                    🏠 Switch to Hostel Admin
+                  </button>
+                )}
                 <button
                   type="button"
                   className="lms-btn lms-btn-primary"
@@ -574,13 +593,15 @@ export default function LibraryAdmin() {
                 >
                   <Download size={15} /> Export CSV
                 </button>
-                <button
-                  type="button"
-                  className="lms-btn lms-btn-outline"
-                  onClick={handleLogout}
-                >
-                  <LogOut size={15} /> Logout
-                </button>
+                {!embedded && (
+                  <button
+                    type="button"
+                    className="lms-btn lms-btn-outline"
+                    onClick={handleLogout}
+                  >
+                    <LogOut size={15} /> Logout
+                  </button>
+                )}
               </div>
             </div>
 
@@ -747,6 +768,13 @@ export default function LibraryAdmin() {
                 onClick={() => setActiveTab('settings')}
               >
                 <Settings size={16} /> QR Code &amp; Settings
+              </button>
+              <button
+                type="button"
+                className={`lms-tab ${activeTab === 'audit' ? 'active' : ''}`}
+                onClick={() => setActiveTab('audit')}
+              >
+                <ShieldCheck size={16} /> Security &amp; Audit ({auditLogs.length})
               </button>
             </div>
 
@@ -1363,6 +1391,68 @@ export default function LibraryAdmin() {
                 onSaved={showToast}
                 onExport={() => exportStudentsToCSV(students)}
               />
+            )}
+
+            {/* ── TAB 5: SECURITY & AUDIT ── */}
+            {activeTab === 'audit' && (
+              <div className="lms-card">
+                <div className="lms-card-header">
+                  <div>
+                    <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 20 }}>
+                      Zero-Trust Security &amp; Audit Log
+                    </h2>
+                    <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                      Student PII &amp; WhatsApp API secrets are locked to authenticated admin only; public pages read sanitized seat occupancy only.
+                    </p>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+                  {[
+                    'Firestore PII Admin-Only',
+                    'Secrets Isolated (library_config/secrets)',
+                    'Private Blob Admin Proxy',
+                    'Magic-Byte Upload Verification',
+                    'Rate-Limited Uploads',
+                    'Coupon/Fee Tamper Guard',
+                  ].map((badge) => (
+                    <span key={badge} className="lms-badge lms-badge-active">
+                      ✓ {badge}
+                    </span>
+                  ))}
+                </div>
+                {auditLogs.length === 0 ? (
+                  <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                    No audit actions logged yet in this database. Admin approvals, renewals, edits, and settings updates appear here automatically.
+                  </p>
+                ) : (
+                  <div className="lms-table-wrap">
+                    <table className="lms-table">
+                      <thead>
+                        <tr>
+                          <th>Timestamp</th>
+                          <th>Action</th>
+                          <th>Summary</th>
+                          <th>Admin</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {auditLogs.map((log) => (
+                          <tr key={log.id}>
+                            <td style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+                              {String(log.createdAt || '').replace('T', ' ').slice(0, 19)}
+                            </td>
+                            <td>
+                              <span className="lms-badge lms-badge-pending">{log.action}</span>
+                            </td>
+                            <td style={{ fontSize: 13 }}>{log.summary}</td>
+                            <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>{log.adminEmail}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             )}
           </>
         )}

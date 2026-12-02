@@ -1,0 +1,1250 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bed,
+  CheckCircle2,
+  ClipboardCheck,
+  MessageCircle,
+  Printer,
+  QrCode,
+  RefreshCw,
+  ShieldAlert,
+  Upload,
+  UserPlus,
+  Wrench,
+} from 'lucide-react';
+import VidyaLogo from './Logo';
+import StudentKycUploadGrid from './StudentKycUploadGrid';
+import {
+  HOSTEL_KYC_PHOTO_SLOTS,
+  PAYMENT_PROOF_SLOT,
+  compressImageFile,
+  isPrivateBlobUrl,
+  uploadKycOrProofImage,
+} from '../utils/imageUpload';
+import {
+  COOLING_OPTIONS,
+  DEFAULT_HOSTEL_ROOMS,
+  DEFAULT_HOSTEL_SETTINGS,
+  HOSTEL_TICKET_CATEGORIES,
+  ROOM_TYPES,
+  buildRoomBedLabels,
+  getRoomMonthlyBaseRent,
+  resolveHostelQrImage,
+  submitHostelAdmission,
+  submitPublicHostelGatePass,
+  submitPublicHostelRenewal,
+  submitPublicHostelTicket,
+  subscribePublicHostelStore,
+} from '../services/hostelStore';
+import { addDaysISO, formatDateDisplay, getTodayISO } from '../services/libraryStore';
+import '../styles/library-lms.css';
+
+function buildResidentIdQrUrl(pass) {
+  const data = [
+    'VIDYA BOYS HOSTEL PASS',
+    `ID: ${pass.regId}`,
+    `Name: ${pass.name}`,
+    `Phone: +91 ${pass.phone}`,
+    `Guardian: ${pass.guardianName} (+91 ${pass.guardianPhone})`,
+    `Room/Bed: ${pass.roomNumber || 'Reception'} / ${pass.bedLabel || 'Allot at Desk'}`,
+    `Due Date: ${pass.formattedDueDate}`,
+  ].join(' | ');
+  return `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=${encodeURIComponent(data)}`;
+}
+
+export default function HostelRegistrationForm({
+  defaultMode = 'admission',
+  compact = false,
+}) {
+  const [storeState, setStoreState] = useState({
+    settings: DEFAULT_HOSTEL_SETTINGS,
+    rooms: DEFAULT_HOSTEL_ROOMS,
+    occupiedBeds: {},
+    availableBedsCount: 36,
+    totalBeds: 36,
+    mode: 'local',
+    loading: false,
+  });
+
+  const [portalMode, setPortalMode] = useState(defaultMode); // 'admission' | 'renewal' | 'support'
+  const [supportKind, setSupportKind] = useState('ticket'); // 'ticket' | 'leave'
+  const [step, setStep] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [submittedPass, setSubmittedPass] = useState(null);
+
+  // URL renewal pre-fill
+  const [renewInfo, setRenewInfo] = useState({
+    regId: '',
+    amount: 0,
+    roomNumber: '',
+    bedLabel: '',
+    name: '',
+  });
+  const [renewUtr, setRenewUtr] = useState('');
+  const [renewAmount, setRenewAmount] = useState('');
+  const [renewScreenshot, setRenewScreenshot] = useState('');
+  const [renewPreview, setRenewPreview] = useState('');
+  const [renewDone, setRenewDone] = useState(false);
+
+  // Complaint & Gate Pass state
+  const [ticketForm, setTicketForm] = useState({
+    regId: '',
+    roomNumber: '',
+    category: HOSTEL_TICKET_CATEGORIES[0],
+    priority: 'medium',
+    description: '',
+    photo: '',
+    photoPreview: '',
+  });
+  const [gatePassForm, setGatePassForm] = useState({
+    regId: '',
+    roomNumber: '',
+    fromDate: getTodayISO(),
+    returnDate: addDaysISO(getTodayISO(), 2),
+    destination: '',
+    reason: '',
+  });
+  const [supportDoneMsg, setSupportDoneMsg] = useState('');
+
+  const [kycPreviews, setKycPreviews] = useState({
+    studentPhoto: '',
+    aadhaarFrontPhoto: '',
+    aadhaarBackPhoto: '',
+    guardianIdPhoto: '',
+  });
+  const [paymentPreview, setPaymentPreview] = useState('');
+
+  const [form, setForm] = useState({
+    name: '',
+    phone: '',
+    email: '',
+    college: '',
+    guardianName: '',
+    guardianPhone: '',
+    address: '',
+    joinDate: getTodayISO(),
+    roomType: 'double',
+    coolingType: 'none',
+    messIncluded: true,
+    roomNumber: '',
+    bedLabel: '',
+    studentPhoto: '',
+    aadhaarFrontPhoto: '',
+    aadhaarBackPhoto: '',
+    guardianIdPhoto: '',
+    notes: '',
+    paymentMode: 'Will Pay at Hostel Reception',
+    utr: '',
+    paymentScreenshot: '',
+  });
+
+  useEffect(() => {
+    const unsub = subscribePublicHostelStore((snap) => setStoreState(snap));
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    queueMicrotask(() => {
+      const qs = new URLSearchParams(window.location.search);
+      const renewId = qs.get('renew') || '';
+      const portalParam = qs.get('portal') || '';
+      const roomTypeParam = qs.get('roomType') || '';
+      if (renewId) {
+        const amt = Number(qs.get('amt')) || 0;
+        setRenewInfo({
+          regId: renewId,
+          amount: amt,
+          roomNumber: qs.get('room') || '',
+          bedLabel: qs.get('bed') || '',
+          name: qs.get('name') || '',
+        });
+        if (amt > 0) setRenewAmount(String(amt));
+        setPortalMode('renewal');
+      } else if (portalParam === 'ticket') {
+        setPortalMode('support');
+        setSupportKind('ticket');
+      } else if (portalParam === 'leave') {
+        setPortalMode('support');
+        setSupportKind('leave');
+      } else if (ROOM_TYPES[roomTypeParam]) {
+        setForm((prev) => ({ ...prev, roomType: roomTypeParam }));
+      }
+    });
+  }, []);
+
+  const { settings, rooms, occupiedBeds } = storeState;
+
+  const floorsMap = useMemo(() => {
+    const map = new Map();
+    for (const r of rooms) {
+      if (r.status === 'maintenance') continue;
+      const fl = Number(r.floor) || 1;
+      if (!map.has(fl)) map.set(fl, []);
+      map.get(fl).push(r);
+    }
+    return Array.from(map.entries()).sort((a, b) => a[0] - b[0]);
+  }, [rooms]);
+
+  const monthlyRent = getRoomMonthlyBaseRent(
+    settings,
+    form.roomType,
+    form.coolingType,
+    form.messIncluded
+  );
+  const securityDeposit = Number(settings.defaultSecurityDeposit || 0);
+  const totalAdmissionPayable = monthlyRent + securityDeposit;
+  const dueDateISO = addDaysISO(form.joinDate || getTodayISO(), settings.rentDurationDays || 30);
+
+  const admissionQr = resolveHostelQrImage(
+    { name: form.name || 'Student', regId: 'HOSTEL-NEW' },
+    settings,
+    totalAdmissionPayable
+  );
+
+  const effectiveRenewPayable =
+    Number(renewAmount) || Number(renewInfo.amount) || Number(settings.roomRates.double) || 7999;
+  const renewalQr = resolveHostelQrImage(
+    { name: renewInfo.name || 'Resident', regId: renewInfo.regId || 'HOSTEL-RENT' },
+    settings,
+    effectiveRenewPayable
+  );
+
+  const handleField = (key, val) => {
+    setError('');
+    setForm((prev) => ({ ...prev, [key]: val }));
+  };
+
+  const handleSelectBed = (room, bedLabel) => {
+    if (occupiedBeds[bedLabel]) return;
+    setError('');
+    setForm((prev) => ({
+      ...prev,
+      roomNumber: room.roomNumber,
+      bedLabel,
+      roomType: ROOM_TYPES[room.roomType] ? room.roomType : prev.roomType,
+      coolingType: COOLING_OPTIONS[room.coolingType] ? room.coolingType : prev.coolingType,
+    }));
+  };
+
+  const validateStep1 = () => {
+    if (!form.name.trim()) return 'Please enter student full name.';
+    const digits = form.phone.replace(/\D/g, '');
+    if (digits.length !== 10) return 'Please enter a valid 10-digit student mobile number.';
+    if (!form.guardianName.trim()) return 'Please enter Father / Guardian name.';
+    const gDigits = form.guardianPhone.replace(/\D/g, '');
+    if (gDigits.length !== 10) return 'Please enter a valid 10-digit Guardian mobile number.';
+    return '';
+  };
+
+  const handleContinuePayment = () => {
+    const errMsg = validateStep1();
+    if (errMsg) {
+      setError(errMsg);
+      return;
+    }
+    setStep(2);
+  };
+
+  const handleScreenshotUpload = async (e, targetMode = 'admission') => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setError('');
+    try {
+      const result = await uploadKycOrProofImage(file, {
+        ...PAYMENT_PROOF_SLOT,
+        scope: 'hostel',
+      });
+      if (targetMode === 'renewal') {
+        setRenewScreenshot(result.storedUrl);
+        setRenewPreview(result.previewUrl);
+      } else {
+        setForm((prev) => ({ ...prev, paymentScreenshot: result.storedUrl }));
+        setPaymentPreview(result.previewUrl);
+      }
+    } catch (err) {
+      setError(err?.message || 'Unable to process image upload.');
+    }
+  };
+
+  const handleTicketPhoto = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setError('');
+    try {
+      const compressed = await compressImageFile(file, { maxDim: 800, maxChars: 140000 });
+      setTicketForm((prev) => ({ ...prev, photo: compressed, photoPreview: compressed }));
+    } catch (err) {
+      setError(err?.message || 'Unable to process complaint photo.');
+    }
+  };
+
+  const handleAdmissionSubmit = async (e) => {
+    e.preventDefault();
+    const errMsg = validateStep1();
+    if (errMsg) {
+      setError(errMsg);
+      setStep(1);
+      return;
+    }
+    if (form.paymentMode === 'Paid via QR / UPI') {
+      const rawUtr = form.utr.trim();
+      const cleanUtr = form.utr.replace(/\D/g, '');
+      if (rawUtr && cleanUtr.length !== 12) {
+        setError('UTR / UPI Transaction ID must be exactly 12 digits.');
+        return;
+      }
+      if (cleanUtr.length !== 12 && !form.paymentScreenshot) {
+        setError('Enter 12-digit UTR or upload payment screenshot to verify UPI payment.');
+        return;
+      }
+    }
+
+    setBusy(true);
+    setError('');
+    try {
+      const created = await submitHostelAdmission(form);
+      setSubmittedPass(created);
+      setStep(3);
+    } catch (err) {
+      setError(err?.message || 'Unable to submit hostel admission right now.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRenewalSubmit = async (e) => {
+    e.preventDefault();
+    if (!renewInfo.regId.trim()) {
+      setError('Please enter your Hostel Reg ID (e.g. VH-2026-1024).');
+      return;
+    }
+    const rawUtr = renewUtr.trim();
+    const cleanUtr = renewUtr.replace(/\D/g, '');
+    if (rawUtr && cleanUtr.length !== 12) {
+      setError('UTR / Transaction reference must be exactly 12 digits.');
+      return;
+    }
+    if (cleanUtr.length !== 12 && !renewScreenshot) {
+      setError('Please enter 12-digit UTR or upload your payment screenshot.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const utrText = cleanUtr.length === 12 ? cleanUtr : 'Screenshot Uploaded';
+      await submitPublicHostelRenewal({
+        regId: renewInfo.regId.trim(),
+        utr: utrText,
+        claimedAmount: effectiveRenewPayable,
+        screenshot: renewScreenshot,
+        notes: `Hostel Rent/Dues UTR: ${utrText} (₹${effectiveRenewPayable})${renewInfo.roomNumber ? ` · Room ${renewInfo.roomNumber}` : ''}`,
+      });
+      setRenewDone(true);
+      const ownerPhone = String(settings.whatsappNumber || '919999993069').replace(/\D/g, '');
+      const waMsg = [
+        `Hello Vidya Boys Hostel Warden, I have paid my monthly rent/dues:`,
+        `Reg ID: ${renewInfo.regId}`,
+        ...(renewInfo.name ? [`Name: ${renewInfo.name}`] : []),
+        ...(renewInfo.roomNumber ? [`Room / Bed: ${renewInfo.roomNumber} (${renewInfo.bedLabel || ''})`] : []),
+        `Paid Amount: ₹${effectiveRenewPayable}`,
+        `UTR / Ref: ${utrText}`,
+      ].join('\n');
+      if (typeof window !== 'undefined') {
+        window.open(`https://wa.me/${ownerPhone}?text=${encodeURIComponent(waMsg)}`, '_blank', 'noopener,noreferrer');
+      }
+    } catch (err) {
+      setError(err?.message || 'Unable to submit rent payment proof.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSupportSubmit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    setSupportDoneMsg('');
+    try {
+      if (supportKind === 'ticket') {
+        const res = await submitPublicHostelTicket({
+          regId: ticketForm.regId,
+          roomNumber: ticketForm.roomNumber,
+          category: ticketForm.category,
+          priority: ticketForm.priority,
+          description: ticketForm.description,
+          photo: ticketForm.photo,
+        });
+        setSupportDoneMsg(
+          `Complaint Ticket (${res.category}) logged for Room ${res.roomNumber}! Warden & maintenance team have received it.`
+        );
+        setTicketForm((prev) => ({ ...prev, description: '', photo: '', photoPreview: '' }));
+      } else {
+        const gp = await submitPublicHostelGatePass(gatePassForm);
+        setSupportDoneMsg(
+          `Leave / Gate Pass request submitted for ${gp.fromDate} to ${gp.returnDate}. Warden approval will update your status automatically.`
+        );
+        setGatePassForm((prev) => ({ ...prev, destination: '', reason: '' }));
+      }
+    } catch (err) {
+      setError(err?.message || 'Unable to submit request.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const buildWardenWhatsAppUrl = (pass) => {
+    const phone = String(settings.whatsappNumber || '919999993069').replace(/\D/g, '');
+    const msg = [
+      `Hello Vidya Boys Hostel Warden, I submitted my online admission:`,
+      `Reg ID: ${pass.regId}`,
+      `Name: ${pass.name}`,
+      `Student Phone: ${pass.phone}`,
+      `Guardian: ${pass.guardianName} (${pass.guardianPhone})`,
+      `Room / Bed: ${pass.roomNumber || 'Allot at Desk'} (${pass.bedLabel || 'Flexible'})`,
+      `Preference: ${ROOM_TYPES[pass.roomType]?.label || pass.roomType} · ${COOLING_OPTIONS[pass.coolingType]?.label} · ${pass.messIncluded ? 'Mess Included' : 'Room Only'}`,
+      `Monthly Rent: ₹${pass.monthlyRent} + Security Deposit: ₹${pass.securityDeposit}`,
+      `Payment Mode: ${pass.paymentMode}${pass.utr ? ` | UTR: ${pass.utr}` : ''}`,
+    ].join('\n');
+    return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+  };
+
+  return (
+    <div className="lms-card hms-portal-card">
+      <div className="lms-card-header">
+        <div>
+          <span
+            style={{
+              fontSize: 11,
+              fontWeight: 700,
+              color: 'var(--hostel-color)',
+              textTransform: 'uppercase',
+              letterSpacing: '0.06em',
+            }}
+          >
+            {settings.hostelName} · Self-Service Portal
+          </span>
+          <h3
+            style={{
+              fontFamily: "'Playfair Display', serif",
+              fontSize: compact ? 20 : 24,
+              color: 'var(--text-dark)',
+              marginTop: 2,
+            }}
+          >
+            {portalMode === 'renewal'
+              ? 'Pay Monthly Rent & Electricity Dues'
+              : portalMode === 'support'
+                ? 'Resident Helpdesk & Gate Pass'
+                : 'Online Room Admission & Bed Booking'}
+          </h3>
+        </div>
+        <span className="lms-badge lms-badge-active">
+          {storeState.availableBedsCount} / {storeState.totalBeds} Beds Open
+        </span>
+      </div>
+
+      {/* Mode Switcher */}
+      <div className="lms-tabs" style={{ marginBottom: 18 }}>
+        <button
+          type="button"
+          className={`lms-tab ${portalMode === 'admission' ? 'active hms-tab-active' : ''}`}
+          onClick={() => {
+            setError('');
+            setPortalMode('admission');
+          }}
+        >
+          <UserPlus size={15} /> New Admission
+        </button>
+        <button
+          type="button"
+          className={`lms-tab ${portalMode === 'renewal' ? 'active hms-tab-active' : ''}`}
+          onClick={() => {
+            setError('');
+            setPortalMode('renewal');
+          }}
+        >
+          <RefreshCw size={15} /> Pay Rent / Dues
+        </button>
+        <button
+          type="button"
+          className={`lms-tab ${portalMode === 'support' ? 'active hms-tab-active' : ''}`}
+          onClick={() => {
+            setError('');
+            setPortalMode('support');
+          }}
+        >
+          <Wrench size={15} /> Complaint / Gate Pass
+        </button>
+      </div>
+
+      {error && <div className="lms-error">{error}</div>}
+
+      {/* ── MODE 1: ONLINE ADMISSION (3 STEPS) ── */}
+      {portalMode === 'admission' && (
+        <>
+          <div className="lms-step-pills">
+            <span className={`lms-step-pill ${step === 1 ? 'active' : step > 1 ? 'done' : ''}`}>
+              1. Student, Guardian &amp; Bed
+            </span>
+            <span className={`lms-step-pill ${step === 2 ? 'active' : step > 2 ? 'done' : ''}`}>
+              2. Payment &amp; Verify
+            </span>
+            <span className={`lms-step-pill ${step === 3 ? 'done' : ''}`}>
+              3. Digital Hostel Pass
+            </span>
+          </div>
+
+          {step === 1 && (
+            <div className="lms-form-grid">
+              <div className="lms-field">
+                <label htmlFor="hms-name">Student Full Name *</label>
+                <input
+                  id="hms-name"
+                  name="name"
+                  type="text"
+                  autoComplete="name"
+                  placeholder="Enter full name"
+                  value={form.name}
+                  onChange={(e) => handleField('name', e.target.value)}
+                />
+              </div>
+
+              <div className="lms-field">
+                <label htmlFor="hms-phone">Student Mobile (WhatsApp) *</label>
+                <input
+                  id="hms-phone"
+                  name="phone"
+                  type="tel"
+                  autoComplete="tel"
+                  placeholder="10-digit WhatsApp number"
+                  value={form.phone}
+                  onChange={(e) => handleField('phone', e.target.value)}
+                />
+              </div>
+
+              <div className="lms-field">
+                <label htmlFor="hms-guardian-name">Father / Guardian Name *</label>
+                <input
+                  id="hms-guardian-name"
+                  name="guardianName"
+                  type="text"
+                  placeholder="Guardian full name"
+                  value={form.guardianName}
+                  onChange={(e) => handleField('guardianName', e.target.value)}
+                />
+              </div>
+
+              <div className="lms-field">
+                <label htmlFor="hms-guardian-phone">Guardian Emergency Mobile *</label>
+                <input
+                  id="hms-guardian-phone"
+                  name="guardianPhone"
+                  type="tel"
+                  placeholder="10-digit parent number"
+                  value={form.guardianPhone}
+                  onChange={(e) => handleField('guardianPhone', e.target.value)}
+                />
+              </div>
+
+              <div className="lms-field">
+                <label htmlFor="hms-college">College / Course / Company</label>
+                <input
+                  id="hms-college"
+                  name="college"
+                  type="text"
+                  placeholder="e.g. ABES Engineering College, B.Tech"
+                  value={form.college}
+                  onChange={(e) => handleField('college', e.target.value)}
+                />
+              </div>
+
+              <div className="lms-field">
+                <label htmlFor="hms-email">Email Address (Optional)</label>
+                <input
+                  id="hms-email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="student@email.com"
+                  value={form.email}
+                  onChange={(e) => handleField('email', e.target.value)}
+                />
+              </div>
+
+              <div className="lms-field lms-form-full">
+                <label htmlFor="hms-address">Permanent Home Address</label>
+                <input
+                  id="hms-address"
+                  name="address"
+                  type="text"
+                  placeholder="Home town / district / pin code"
+                  value={form.address}
+                  onChange={(e) => handleField('address', e.target.value)}
+                />
+              </div>
+
+              <div className="lms-field">
+                <label htmlFor="hms-room-type">Room Occupancy Type</label>
+                <select
+                  id="hms-room-type"
+                  name="roomType"
+                  value={form.roomType}
+                  onChange={(e) => handleField('roomType', e.target.value)}
+                >
+                  {Object.values(ROOM_TYPES).map((rt) => (
+                    <option key={rt.id} value={rt.id}>
+                      {rt.label} (₹{settings.roomRates[rt.id]}/mo base)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="lms-field">
+                <label htmlFor="hms-cooling">Cooling Facility</label>
+                <select
+                  id="hms-cooling"
+                  name="coolingType"
+                  value={form.coolingType}
+                  onChange={(e) => handleField('coolingType', e.target.value)}
+                >
+                  {Object.values(COOLING_OPTIONS).map((co) => (
+                    <option key={co.id} value={co.id}>
+                      {co.label}
+                      {settings.coolingRates[co.id] > 0 ? ` (+₹${settings.coolingRates[co.id]}/mo)` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="lms-field">
+                <label htmlFor="hms-join-date">Joining Date</label>
+                <input
+                  id="hms-join-date"
+                  name="joinDate"
+                  type="date"
+                  value={form.joinDate}
+                  onChange={(e) => handleField('joinDate', e.target.value)}
+                />
+              </div>
+
+              <div className="lms-field" style={{ display: 'flex', alignItems: 'center', paddingTop: 22 }}>
+                <label htmlFor="hms-mess-toggle" className="lms-checkbox-row" style={{ marginBottom: 0 }}>
+                  <input
+                    id="hms-mess-toggle"
+                    name="messIncluded"
+                    type="checkbox"
+                    checked={form.messIncluded}
+                    onChange={(e) => handleField('messIncluded', e.target.checked)}
+                  />
+                  <span>
+                    Include Pure Veg 3-Time Mess (uncheck for Room-Only −₹{settings.roomOnlyDiscount})
+                  </span>
+                </label>
+              </div>
+
+              {/* Floor & Live Bed Picker */}
+              <div className="lms-form-full hms-floor-picker">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: 13 }}>
+                    <Bed size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                    Select Preferred Room &amp; Bed (Live Availability)
+                  </strong>
+                  {form.bedLabel ? (
+                    <button
+                      type="button"
+                      className="lms-btn lms-btn-outline lms-btn-sm"
+                      onClick={() => setForm((p) => ({ ...p, roomNumber: '', bedLabel: '' }))}
+                    >
+                      Selected: {form.bedLabel} (Clear)
+                    </button>
+                  ) : (
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      Optional — or let Warden assign at arrival
+                    </span>
+                  )}
+                </div>
+
+                {floorsMap.map(([floorNum, floorRooms]) => (
+                  <div key={floorNum} className="hms-floor-group">
+                    <div className="hms-floor-title">Floor {floorNum}</div>
+                    <div className="hms-rooms-mini-grid">
+                      {floorRooms.map((rm) => {
+                        const beds = Array.isArray(rm.bedLabels)
+                          ? rm.bedLabels
+                          : buildRoomBedLabels(rm.roomNumber, rm.roomType);
+                        return (
+                          <div key={rm.id} className="hms-room-mini-card">
+                            <div className="hms-room-mini-head">
+                              <strong>Room {rm.roomNumber}</strong>
+                              <span>
+                                {ROOM_TYPES[rm.roomType]?.label?.split(' ')[0]} ·{' '}
+                                {rm.coolingType === 'ac' ? 'AC' : rm.coolingType === 'cooler' ? 'Cooler' : 'Std'}
+                              </span>
+                            </div>
+                            <div className="hms-bed-pills">
+                              {beds.map((bed) => {
+                                const isOccupied = Boolean(occupiedBeds[bed]);
+                                const isSelected = form.bedLabel === bed;
+                                return (
+                                  <button
+                                    key={bed}
+                                    type="button"
+                                    disabled={isOccupied}
+                                    onClick={() => handleSelectBed(rm, bed)}
+                                    className={`hms-bed-btn ${
+                                      isOccupied ? 'occupied' : isSelected ? 'selected' : 'available'
+                                    }`}
+                                    title={isOccupied ? `${bed} Occupied` : `Select Bed ${bed}`}
+                                  >
+                                    {bed}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* 4-Slot Hostel KYC */}
+              <div className="lms-form-full">
+                <StudentKycUploadGrid
+                  slots={HOSTEL_KYC_PHOTO_SLOTS}
+                  scope="hostel"
+                  idPrefix="hms-kyc-input"
+                  accentColor="var(--hostel-color)"
+                  title="Student Photo, Aadhaar & Guardian/College ID (Optional / Recommended)"
+                  subtitle="Upload documents now to skip counter paperwork on arrival."
+                  values={{
+                    studentPhoto: form.studentPhoto,
+                    aadhaarFrontPhoto: form.aadhaarFrontPhoto,
+                    aadhaarBackPhoto: form.aadhaarBackPhoto,
+                    guardianIdPhoto: form.guardianIdPhoto,
+                  }}
+                  previews={kycPreviews}
+                  onChangeField={(field, storedUrl, previewUrl) => {
+                    setForm((prev) => ({ ...prev, [field]: storedUrl }));
+                    setKycPreviews((prev) => ({ ...prev, [field]: previewUrl || '' }));
+                  }}
+                  onError={setError}
+                />
+              </div>
+
+              {/* Fee Summary Banner */}
+              <div className="lms-form-full lms-validity-banner" style={{ borderColor: '#bfdbfe', background: '#eff6ff' }}>
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--hostel-dark)' }}>
+                    Monthly Rent: ₹{monthlyRent.toLocaleString('en-IN')}/mo · Refundable Security Deposit: ₹
+                    {securityDeposit.toLocaleString('en-IN')}
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                    Next Rent Due: <strong>{formatDateDisplay(dueDateISO)}</strong> · Electricity billed by room meter split
+                  </div>
+                </div>
+                <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--hostel-color)' }}>
+                  Admission Total: ₹{totalAdmissionPayable.toLocaleString('en-IN')}
+                </div>
+              </div>
+
+              <div className="lms-form-full" style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 6 }}>
+                <button type="button" className="lms-btn lms-btn-primary" style={{ background: 'var(--hostel-color)' }} onClick={handleContinuePayment}>
+                  Continue to Payment <ArrowRight size={15} />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {step === 2 && (
+            <form onSubmit={handleAdmissionSubmit}>
+              <div className="lms-qr-box">
+                <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>
+                  <QrCode size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                  Total Admission Payable: ₹{totalAdmissionPayable.toLocaleString('en-IN')} (Rent ₹
+                  {monthlyRent} + Deposit ₹{securityDeposit})
+                </div>
+
+                {admissionQr.qrUrl && (
+                  <>
+                    <img src={admissionQr.qrUrl} alt="Vidya Boys Hostel UPI QR" className="lms-qr-img" />
+                    <p style={{ fontSize: 13, fontWeight: 600 }}>
+                      Scan &amp; pay ₹{totalAdmissionPayable.toLocaleString('en-IN')} via UPI
+                    </p>
+                    <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                      UPI ID: <strong>{admissionQr.upiId}</strong> ({admissionQr.payeeName})
+                    </p>
+                    {admissionQr.upiUri && (
+                      <div style={{ marginTop: 10 }}>
+                        <a href={admissionQr.upiUri} className="lms-btn lms-btn-primary lms-btn-sm" style={{ background: 'var(--hostel-color)' }}>
+                          Pay in UPI App ↗
+                        </a>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
+              <div className="lms-form-grid" style={{ marginTop: 14 }}>
+                <div className="lms-field lms-form-full">
+                  <label htmlFor="hms-pay-mode">Payment Mode</label>
+                  <select
+                    id="hms-pay-mode"
+                    name="paymentMode"
+                    value={form.paymentMode}
+                    onChange={(e) => handleField('paymentMode', e.target.value)}
+                  >
+                    <option value="Will Pay at Hostel Reception">
+                      Pay at Hostel Reception on Arrival (Reserve Bed Now)
+                    </option>
+                    <option value="Paid via QR / UPI">Paid Online via UPI / QR</option>
+                  </select>
+                </div>
+
+                {form.paymentMode === 'Paid via QR / UPI' && (
+                  <>
+                    <div className="lms-field lms-form-full">
+                      <label htmlFor="hms-utr">12-Digit UTR / UPI Ref No. *</label>
+                      <input
+                        id="hms-utr"
+                        name="utr"
+                        type="text"
+                        placeholder="Enter 12-digit UTR number"
+                        value={form.utr}
+                        onChange={(e) => handleField('utr', e.target.value)}
+                      />
+                    </div>
+                    <div className="lms-field lms-form-full">
+                      <label htmlFor="hms-pay-ss">Upload Payment Screenshot (Optional)</label>
+                      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <label htmlFor="hms-pay-ss" className="lms-btn lms-btn-outline lms-btn-sm" style={{ cursor: 'pointer' }}>
+                          <Upload size={14} /> {form.paymentScreenshot ? 'Change Screenshot' : 'Upload Screenshot'}
+                          <input
+                            id="hms-pay-ss"
+                            name="paymentScreenshot"
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => handleScreenshotUpload(e, 'admission')}
+                            style={{ display: 'none' }}
+                          />
+                        </label>
+                        {form.paymentScreenshot && (
+                          <img
+                            src={paymentPreview || form.paymentScreenshot}
+                            alt="Hostel UPI proof"
+                            style={{ height: 48, borderRadius: 6, border: '1px solid var(--border)' }}
+                          />
+                        )}
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                <div className="lms-field lms-form-full">
+                  <label htmlFor="hms-notes">Arrival Time / Special Request (Optional)</label>
+                  <textarea
+                    id="hms-notes"
+                    name="notes"
+                    rows={2}
+                    placeholder="e.g. Arriving tomorrow morning at 10 AM..."
+                    value={form.notes}
+                    onChange={(e) => handleField('notes', e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>
+                <button type="button" className="lms-btn lms-btn-outline" onClick={() => setStep(1)}>
+                  <ArrowLeft size={14} /> Back
+                </button>
+                <button
+                  type="submit"
+                  className="lms-btn lms-btn-primary"
+                  style={{ background: 'var(--hostel-color)' }}
+                  disabled={busy}
+                >
+                  <CheckCircle2 size={15} />
+                  {busy ? 'Submitting...' : 'Confirm Booking & Generate Hostel Pass'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {step === 3 && submittedPass && (
+            <div className="lms-pass-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <VidyaLogo size={42} variant="circle" />
+                  <div>
+                    <h4 style={{ fontFamily: "'Playfair Display', serif", fontSize: 20 }}>
+                      Vidya Boys Hostel — Allotment Pass
+                    </h4>
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      Reg ID: <strong>{submittedPass.regId}</strong> · Status: Pending Warden Verification
+                    </span>
+                  </div>
+                </div>
+                <img
+                  src={buildResidentIdQrUrl(submittedPass)}
+                  alt="Hostel Pass QR"
+                  style={{ width: 92, height: 92, borderRadius: 8, border: '1px solid var(--border)' }}
+                />
+              </div>
+
+              <div className="lms-id-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8, fontSize: 13, marginBottom: 14 }}>
+                <div><strong>Name:</strong> {submittedPass.name}</div>
+                <div><strong>Phone:</strong> +91 {submittedPass.phone}</div>
+                <div><strong>Guardian:</strong> {submittedPass.guardianName} (+91 {submittedPass.guardianPhone})</div>
+                <div><strong>Room / Bed:</strong> {submittedPass.bedLabel || 'Allot at Desk'}</div>
+                <div><strong>Rent / Month:</strong> ₹{submittedPass.monthlyRent}</div>
+                <div><strong>Security Deposit:</strong> ₹{submittedPass.securityDeposit}</div>
+                <div><strong>Join Date:</strong> {submittedPass.formattedJoinDate}</div>
+                <div><strong>Next Due:</strong> {submittedPass.formattedDueDate}</div>
+              </div>
+
+              {submittedPass.studentPhoto && !isPrivateBlobUrl(submittedPass.studentPhoto) && (
+                <div style={{ marginBottom: 10 }}>
+                  <img
+                    src={kycPreviews.studentPhoto || submittedPass.studentPhoto}
+                    alt={submittedPass.name}
+                    style={{ width: 64, height: 74, objectFit: 'cover', borderRadius: 8 }}
+                  />
+                </div>
+              )}
+
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <a
+                  href={buildWardenWhatsAppUrl(submittedPass)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="lms-btn lms-btn-green"
+                >
+                  <MessageCircle size={15} /> Notify Warden on WhatsApp
+                </a>
+                <button type="button" className="lms-btn lms-btn-outline" onClick={() => window.print()}>
+                  <Printer size={15} /> Print Hostel Pass
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* ── MODE 2: PAY RENT / DUES ── */}
+      {portalMode === 'renewal' && (
+        renewDone ? (
+          <div className="lms-pass-card">
+            <h4 style={{ fontFamily: "'Playfair Display', serif", fontSize: 20, marginBottom: 6 }}>
+              Rent Payment Proof Submitted!
+            </h4>
+            <p style={{ fontSize: 13, color: 'var(--text-mid)', marginBottom: 14 }}>
+              Your UTR reference for <strong>{renewInfo.regId}</strong> has been sent to the Warden Dashboard. Your rent cycle and electricity balance will update as soon as verified.
+            </p>
+            <button type="button" className="lms-btn lms-btn-outline" onClick={() => setRenewDone(false)}>
+              Submit Another Payment
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={handleRenewalSubmit}>
+            <div className="lms-form-grid" style={{ marginBottom: 14 }}>
+              <div className="lms-field">
+                <label htmlFor="hms-renew-regid">Hostel Reg ID *</label>
+                <input
+                  id="hms-renew-regid"
+                  name="renewRegId"
+                  type="text"
+                  placeholder="e.g. VH-2026-1024"
+                  value={renewInfo.regId}
+                  onChange={(e) => setRenewInfo((p) => ({ ...p, regId: e.target.value }))}
+                />
+              </div>
+              <div className="lms-field">
+                <label htmlFor="hms-renew-amount">Payable Amount (₹) *</label>
+                <input
+                  id="hms-renew-amount"
+                  name="renewAmount"
+                  type="number"
+                  placeholder="e.g. 7999"
+                  value={renewAmount}
+                  onChange={(e) => setRenewAmount(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="lms-qr-box" style={{ marginBottom: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>
+                <QrCode size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                Payable Hostel Rent &amp; Dues: ₹{effectiveRenewPayable.toLocaleString('en-IN')}
+              </div>
+              {renewalQr.qrUrl && (
+                <>
+                  <img src={renewalQr.qrUrl} alt="Hostel Rent QR" className="lms-qr-img" />
+                  <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                    UPI ID: <strong>{renewalQr.upiId}</strong> ({renewalQr.payeeName})
+                  </p>
+                  {renewalQr.upiUri && (
+                    <div style={{ marginTop: 8 }}>
+                      <a href={renewalQr.upiUri} className="lms-btn lms-btn-primary lms-btn-sm" style={{ background: 'var(--hostel-color)' }}>
+                        Pay ₹{effectiveRenewPayable} in UPI App ↗
+                      </a>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            <div className="lms-field" style={{ marginBottom: 12 }}>
+              <label htmlFor="hms-renew-utr">12-Digit UTR / Transaction Ref *</label>
+              <input
+                id="hms-renew-utr"
+                name="renewUtr"
+                type="text"
+                placeholder="Enter 12-digit UTR number"
+                value={renewUtr}
+                onChange={(e) => setRenewUtr(e.target.value)}
+              />
+            </div>
+
+            <div className="lms-field" style={{ marginBottom: 14 }}>
+              <label htmlFor="hms-renew-ss">Or Upload Payment Screenshot</label>
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                <label htmlFor="hms-renew-ss" className="lms-btn lms-btn-outline lms-btn-sm" style={{ cursor: 'pointer' }}>
+                  <Upload size={14} /> {renewScreenshot ? 'Change Screenshot' : 'Upload Screenshot'}
+                  <input
+                    id="hms-renew-ss"
+                    name="renewScreenshot"
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => handleScreenshotUpload(e, 'renewal')}
+                    style={{ display: 'none' }}
+                  />
+                </label>
+                {renewScreenshot && (
+                  <img
+                    src={renewPreview || renewScreenshot}
+                    alt="Rent receipt"
+                    style={{ height: 48, borderRadius: 6, border: '1px solid var(--border)' }}
+                  />
+                )}
+              </div>
+            </div>
+
+            <button type="submit" className="lms-btn lms-btn-green" style={{ width: '100%' }} disabled={busy}>
+              <MessageCircle size={15} /> {busy ? 'Submitting...' : 'Submit Rent Proof & Notify Warden'}
+            </button>
+          </form>
+        )
+      )}
+
+      {/* ── MODE 3: COMPLAINT / GATE PASS PORTAL ── */}
+      {portalMode === 'support' && (
+        <div>
+          <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={`lms-btn lms-btn-sm ${supportKind === 'ticket' ? 'lms-btn-primary' : 'lms-btn-outline'}`}
+              onClick={() => {
+                setSupportKind('ticket');
+                setSupportDoneMsg('');
+              }}
+            >
+              <ShieldAlert size={14} /> Maintenance Complaint
+            </button>
+            <button
+              type="button"
+              className={`lms-btn lms-btn-sm ${supportKind === 'leave' ? 'lms-btn-primary' : 'lms-btn-outline'}`}
+              onClick={() => {
+                setSupportKind('leave');
+                setSupportDoneMsg('');
+              }}
+            >
+              <ClipboardCheck size={14} /> Home Leave / Gate Pass
+            </button>
+          </div>
+
+          {supportDoneMsg && (
+            <div style={{ background: '#f0fdf4', border: '1px solid #86efac', color: '#166534', padding: 12, borderRadius: 10, fontSize: 13, fontWeight: 600, marginBottom: 14 }}>
+              ✅ {supportDoneMsg}
+            </div>
+          )}
+
+          {supportKind === 'ticket' ? (
+            <form onSubmit={handleSupportSubmit} className="lms-form-grid">
+              <div className="lms-field">
+                <label htmlFor="tkt-regid">Hostel Reg ID *</label>
+                <input
+                  id="tkt-regid"
+                  name="ticketRegId"
+                  type="text"
+                  required
+                  placeholder="e.g. VH-2026-1024"
+                  value={ticketForm.regId}
+                  onChange={(e) => setTicketForm((p) => ({ ...p, regId: e.target.value }))}
+                />
+              </div>
+              <div className="lms-field">
+                <label htmlFor="tkt-room">Room Number *</label>
+                <input
+                  id="tkt-room"
+                  name="ticketRoom"
+                  type="text"
+                  required
+                  placeholder="e.g. 204"
+                  value={ticketForm.roomNumber}
+                  onChange={(e) => setTicketForm((p) => ({ ...p, roomNumber: e.target.value }))}
+                />
+              </div>
+              <div className="lms-field">
+                <label htmlFor="tkt-cat">Issue Category</label>
+                <select
+                  id="tkt-cat"
+                  name="ticketCategory"
+                  value={ticketForm.category}
+                  onChange={(e) => setTicketForm((p) => ({ ...p, category: e.target.value }))}
+                >
+                  {HOSTEL_TICKET_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="lms-field">
+                <label htmlFor="tkt-priority">Urgency Priority</label>
+                <select
+                  id="tkt-priority"
+                  name="ticketPriority"
+                  value={ticketForm.priority}
+                  onChange={(e) => setTicketForm((p) => ({ ...p, priority: e.target.value }))}
+                >
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High (Urgent)</option>
+                </select>
+              </div>
+              <div className="lms-field lms-form-full">
+                <label htmlFor="tkt-desc">Problem Description *</label>
+                <textarea
+                  id="tkt-desc"
+                  name="ticketDesc"
+                  rows={3}
+                  required
+                  placeholder="Explain the issue (e.g., Fan regulator not working / WiFi slow on 2nd floor)"
+                  value={ticketForm.description}
+                  onChange={(e) => setTicketForm((p) => ({ ...p, description: e.target.value }))}
+                />
+              </div>
+              <div className="lms-field lms-form-full">
+                <label htmlFor="tkt-photo">Attach Issue Photo (Optional)</label>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <label htmlFor="tkt-photo" className="lms-btn lms-btn-outline lms-btn-sm" style={{ cursor: 'pointer' }}>
+                    <Upload size={14} /> Upload Photo
+                    <input
+                      id="tkt-photo"
+                      name="ticketPhoto"
+                      type="file"
+                      accept="image/*"
+                      onChange={handleTicketPhoto}
+                      style={{ display: 'none' }}
+                    />
+                  </label>
+                  {ticketForm.photoPreview && (
+                    <img src={ticketForm.photoPreview} alt="Complaint preview" style={{ height: 48, borderRadius: 6 }} />
+                  )}
+                </div>
+              </div>
+              <div className="lms-form-full">
+                <button type="submit" className="lms-btn lms-btn-primary" style={{ background: 'var(--hostel-color)' }} disabled={busy}>
+                  {busy ? 'Sending...' : 'Submit Maintenance Ticket'}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handleSupportSubmit} className="lms-form-grid">
+              <div className="lms-field">
+                <label htmlFor="gp-regid">Hostel Reg ID *</label>
+                <input
+                  id="gp-regid"
+                  name="gpRegId"
+                  type="text"
+                  required
+                  placeholder="e.g. VH-2026-1024"
+                  value={gatePassForm.regId}
+                  onChange={(e) => setGatePassForm((p) => ({ ...p, regId: e.target.value }))}
+                />
+              </div>
+              <div className="lms-field">
+                <label htmlFor="gp-room">Room Number *</label>
+                <input
+                  id="gp-room"
+                  name="gpRoom"
+                  type="text"
+                  required
+                  placeholder="e.g. 102"
+                  value={gatePassForm.roomNumber}
+                  onChange={(e) => setGatePassForm((p) => ({ ...p, roomNumber: e.target.value }))}
+                />
+              </div>
+              <div className="lms-field">
+                <label htmlFor="gp-from">Leave From Date *</label>
+                <input
+                  id="gp-from"
+                  name="gpFromDate"
+                  type="date"
+                  required
+                  value={gatePassForm.fromDate}
+                  onChange={(e) => setGatePassForm((p) => ({ ...p, fromDate: e.target.value }))}
+                />
+              </div>
+              <div className="lms-field">
+                <label htmlFor="gp-return">Expected Return Date *</label>
+                <input
+                  id="gp-return"
+                  name="gpReturnDate"
+                  type="date"
+                  required
+                  value={gatePassForm.returnDate}
+                  onChange={(e) => setGatePassForm((p) => ({ ...p, returnDate: e.target.value }))}
+                />
+              </div>
+              <div className="lms-field">
+                <label htmlFor="gp-dest">Destination / City *</label>
+                <input
+                  id="gp-dest"
+                  name="gpDestination"
+                  type="text"
+                  required
+                  placeholder="e.g. Home — Lucknow"
+                  value={gatePassForm.destination}
+                  onChange={(e) => setGatePassForm((p) => ({ ...p, destination: e.target.value }))}
+                />
+              </div>
+              <div className="lms-field">
+                <label htmlFor="gp-reason">Reason *</label>
+                <input
+                  id="gp-reason"
+                  name="gpReason"
+                  type="text"
+                  required
+                  placeholder="e.g. Weekend / Family Function"
+                  value={gatePassForm.reason}
+                  onChange={(e) => setGatePassForm((p) => ({ ...p, reason: e.target.value }))}
+                />
+              </div>
+              <div className="lms-form-full">
+                <button type="submit" className="lms-btn lms-btn-primary" style={{ background: 'var(--hostel-color)' }} disabled={busy}>
+                  {busy ? 'Requesting...' : 'Request Leave / Gate Pass'}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

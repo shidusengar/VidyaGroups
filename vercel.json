@@ -1,5 +1,22 @@
 {
   "cleanUrls": true,
+  "crons": [
+    {
+      "path": "/api/cron-reminders",
+      "schedule": "30 3 * * *"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains; preload" }
+      ]
+    }
+  ],
   "redirects": [
     {
       "source": "/library-admin",
@@ -10,6 +27,17 @@
         }
       ],
       "destination": "https://admin.vidyagroups.in/",
+      "permanent": true
+    },
+    {
+      "source": "/hostel-admin",
+      "has": [
+        {
+          "type": "host",
+          "value": "(www\\.)?vidyagroups\\.in"
+        }
+      ],
+      "destination": "https://admin.vidyagroups.in/?module=hostel",
       "permanent": true
     }
   ],

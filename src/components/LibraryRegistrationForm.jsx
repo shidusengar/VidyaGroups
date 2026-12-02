@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Armchair,
@@ -35,9 +35,9 @@ import {
   getShiftPlanPrice,
   getTodayISO,
   resolveStudentQrImage,
+  submitPublicLibraryRenewal,
   submitStudentRegistration,
-  subscribeLibraryStore,
-  updateStudentDetails,
+  subscribePublicLibraryStore,
 } from '../services/libraryStore';
 import '../styles/library-lms.css';
 
@@ -81,14 +81,20 @@ export default function LibraryRegistrationForm({
   compact = false,
 }) {
   const [storeState, setStoreState] = useState({
-    students: [],
     settings: DEFAULT_LIBRARY_SETTINGS,
     metrics: { occupiedSeats: {}, availableSeatsCount: 50 },
     mode: 'local',
     loading: false,
   });
 
-  const [renewRegId, setRenewRegId] = useState('');
+  const [renewInfo, setRenewInfo] = useState({
+    regId: '',
+    planId: '',
+    amount: 0,
+    seatNumber: '',
+    name: '',
+  });
+  const [renewalPlanOverride, setRenewalPlanOverride] = useState('');
   const [renewalDismissed, setRenewalDismissed] = useState(false);
   const [renewalUtr, setRenewalUtr] = useState('');
   const [renewalScreenshot, setRenewalScreenshot] = useState('');
@@ -97,18 +103,30 @@ export default function LibraryRegistrationForm({
   const [renewalSubmitted, setRenewalSubmitted] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = subscribeLibraryStore((snap) => {
-      setStoreState(snap);
+    const unsubscribe = subscribePublicLibraryStore((snap) => {
+      setStoreState({
+        settings: snap.settings,
+        metrics: {
+          occupiedSeats: snap.occupiedSeats || {},
+          availableSeatsCount: snap.availableSeatsCount ?? snap.totalSeats ?? 85,
+        },
+        mode: snap.mode,
+        loading: snap.loading,
+      });
     });
     return unsubscribe;
   }, []);
 
-  const { students, settings, metrics } = storeState;
-  const matchedRenewStudent = useMemo(() => {
-    if (!renewRegId || !Array.isArray(students)) return null;
-    const target = renewRegId.trim().toLowerCase();
-    return students.find((s) => String(s.regId || '').toLowerCase() === target) || null;
-  }, [renewRegId, students]);
+  const { settings, metrics } = storeState;
+  const matchedRenewStudent = renewInfo.regId
+    ? {
+        regId: renewInfo.regId,
+        name: renewInfo.name || 'Student',
+        seatNumber: renewInfo.seatNumber || '',
+        planId: renewalPlanOverride || renewInfo.planId || preselectedPlanId,
+        planPrice: renewInfo.amount || 0,
+      }
+    : null;
   const initialPlan = findPlan(settings, preselectedPlanId);
 
   const [step, setStep] = useState(1);
@@ -128,8 +146,17 @@ export default function LibraryRegistrationForm({
   useEffect(() => {
     if (typeof window === 'undefined') return;
     queueMicrotask(() => {
-      const nextRenew = new URLSearchParams(window.location.search).get('renew') || '';
-      if (nextRenew) setRenewRegId(nextRenew);
+      const qs = new URLSearchParams(window.location.search);
+      const nextRenew = qs.get('renew') || '';
+      if (nextRenew) {
+        setRenewInfo({
+          regId: nextRenew,
+          planId: qs.get('plan') || '',
+          amount: Number(qs.get('amt')) || 0,
+          seatNumber: qs.get('seat') || '',
+          name: qs.get('name') || '',
+        });
+      }
       try {
         const saved = window.sessionStorage.getItem(COUPON_STORAGE_KEY);
         if (saved) {
@@ -376,12 +403,15 @@ export default function LibraryRegistrationForm({
     return `https://wa.me/${ownerPhone}?text=${encodeURIComponent(msg)}`;
   };
 
-  const renewalPlanName = matchedRenewStudent
-    ? matchedRenewStudent.planName || activePlan.name
-    : activePlan.name;
-  const renewalPayable = matchedRenewStudent
-    ? Number(matchedRenewStudent.planPrice) || activePlan.price
-    : activePlan.price;
+  const renewalSelectedPlan = findPlan(
+    settings,
+    renewalPlanOverride || matchedRenewStudent?.planId || activePlan.id
+  );
+  const renewalPlanName = renewalSelectedPlan.name;
+  const renewalPayable =
+    !renewalPlanOverride && matchedRenewStudent && Number(matchedRenewStudent.planPrice) > 0
+      ? Number(matchedRenewStudent.planPrice)
+      : renewalSelectedPlan.price;
   const renewalQrInfo = matchedRenewStudent
     ? resolveStudentQrImage(matchedRenewStudent, settings, renewalPayable)
     : { type: 'none', qrUrl: '', upiUri: '', amount: 0 };
@@ -408,11 +438,12 @@ export default function LibraryRegistrationForm({
     setError('');
     try {
       const utrText = cleanUtr.length === 12 ? cleanUtr : 'Screenshot Uploaded';
-      await updateStudentDetails(matchedRenewStudent.id, {
-        pendingRenewalUtr: utrText,
-        pendingRenewalScreenshot: renewalScreenshot,
-        pendingRenewalPlanId: matchedRenewStudent.planId || activePlan.id,
-        notes: `${matchedRenewStudent.notes ? `${matchedRenewStudent.notes} | ` : ''}Renewal UTR: ${utrText} (${renewalPlanName} ₹${renewalPayable})`,
+      await submitPublicLibraryRenewal({
+        regId: matchedRenewStudent.regId,
+        planId: renewalSelectedPlan.id,
+        utr: utrText,
+        screenshot: renewalScreenshot,
+        notes: `Renewal UTR: ${utrText} (${renewalPlanName} ₹${renewalPayable})`,
       });
       setRenewalSubmitted(true);
       const ownerPhone = String(settings.whatsappNumber || '919999893075').replace(/\D/g, '');
@@ -464,8 +495,7 @@ export default function LibraryRegistrationForm({
               Renewing Seat for {matchedRenewStudent.name}
             </h3>
             <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-              {matchedRenewStudent.regId} · Seat {matchedRenewStudent.seatNumber || 'Counter'} · Expires{' '}
-              <strong>{matchedRenewStudent.formattedExpiryDate}</strong> ({matchedRenewStudent.daysNote})
+              {matchedRenewStudent.regId} · Seat {matchedRenewStudent.seatNumber || 'Counter'} · Secure Online Fee Renewal
             </p>
           </div>
           <button
@@ -515,9 +545,32 @@ export default function LibraryRegistrationForm({
               <span>
                 <strong>Plan:</strong> {renewalPlanName}
               </span>
-              <span>
-                <strong>Your Renewal Fee:</strong> ₹{renewalPayable}
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <label htmlFor="renew-plan-select" style={{ fontSize: 12, fontWeight: 600 }}>
+                  Switch Plan:
+                </label>
+                <select
+                  id="renew-plan-select"
+                  name="renewalPlanId"
+                  value={renewalSelectedPlan.id}
+                  onChange={(e) => setRenewalPlanOverride(e.target.value)}
+                  style={{
+                    padding: '4px 8px',
+                    borderRadius: 6,
+                    border: '1px solid var(--border)',
+                    fontSize: 12,
+                  }}
+                >
+                  {settings.plans.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} (₹{p.price})
+                    </option>
+                  ))}
+                </select>
+                <span>
+                  <strong>Payable:</strong> ₹{renewalPayable}
+                </span>
+              </div>
             </div>
 
             <div className="lms-qr-box">

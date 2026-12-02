@@ -6,16 +6,28 @@ service cloud.firestore {
         && request.auth.token.email == 'vidyalibrary2026@gmail.com';
     }
 
-    function isValidPublicRegistration(data) {
+    function isSafeString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isSafePhotoUrl(val) {
+      return val is string
+        && (val == ''
+            || (val.size() <= 1200 && val.matches('^https://[^/]+\\.blob\\.vercel-storage\\.com/.*'))
+            || (val.size() <= 180000 && val.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')));
+    }
+
+    // ── Library Validation ────────────────────────────────────────────────────
+
+    function isValidPublicLibraryRegistration(data) {
       return data.lifecycleStatus == 'pending'
         && data.amountPaid == 0
         && data.payments is list
         && data.payments.size() == 0
-        && data.name is string
-        && data.name.size() >= 1
-        && data.name.size() <= 120
+        && isSafeString(data.name, 1, 120)
         && data.phone is string
         && data.phone.size() == 10
+        && isSafeString(data.email, 0, 120)
         && data.planId in ['monthly', 'quarterly', 'halfyearly']
         && data.couponDiscount is int
         && data.couponDiscount >= 0
@@ -26,27 +38,173 @@ service cloud.firestore {
             || (data.lockerRequired == false && data.lockerFee == 0))
         && data.planPrice is number
         && data.planPrice >= 299
+        && data.planPrice <= 50000
         && data.claimedAmount is number
         && data.claimedAmount >= 0
         && data.claimedAmount <= data.planPrice
-        && data.startDate is string
-        && data.expiryDate is string;
+        && isSafeString(data.utr, 0, 40)
+        && isSafeString(data.notes, 0, 500)
+        && isSafeString(data.startDate, 8, 20)
+        && isSafeString(data.expiryDate, 8, 20)
+        && isSafePhotoUrl(data.paymentScreenshot)
+        && isSafePhotoUrl(data.studentPhoto)
+        && isSafePhotoUrl(data.aadhaarFrontPhoto)
+        && isSafePhotoUrl(data.aadhaarBackPhoto);
     }
 
-    match /library_config/{docId} {
+    function isValidPublicLibraryRenewal(data) {
+      return data.status == 'pending'
+        && isSafeString(data.regId, 4, 40)
+        && data.planId in ['monthly', 'quarterly', 'halfyearly']
+        && isSafeString(data.utr, 1, 40)
+        && isSafePhotoUrl(data.screenshot)
+        && isSafeString(data.notes, 0, 500)
+        && isSafeString(data.createdAt, 10, 40);
+    }
+
+    // ── Hostel Validation ─────────────────────────────────────────────────────
+
+    function isValidPublicHostelRegistration(data) {
+      return data.lifecycleStatus == 'pending'
+        && data.amountPaid == 0
+        && data.payments is list
+        && data.payments.size() == 0
+        && isSafeString(data.name, 1, 120)
+        && data.phone is string
+        && data.phone.size() == 10
+        && data.guardianPhone is string
+        && data.guardianPhone.size() == 10
+        && isSafeString(data.guardianName, 1, 120)
+        && data.roomType in ['single', 'double', 'triple']
+        && data.coolingType in ['none', 'cooler', 'ac']
+        && data.messIncluded is bool
+        && data.monthlyRent is number
+        && data.monthlyRent >= 2000
+        && data.monthlyRent <= 50000
+        && data.securityDeposit is number
+        && data.securityDeposit >= 0
+        && data.securityDeposit <= 50000
+        && data.claimedAmount is number
+        && data.claimedAmount >= 0
+        && data.claimedAmount <= (data.monthlyRent + data.securityDeposit)
+        && isSafeString(data.notes, 0, 500)
+        && isSafePhotoUrl(data.studentPhoto)
+        && isSafePhotoUrl(data.aadhaarFrontPhoto)
+        && isSafePhotoUrl(data.aadhaarBackPhoto)
+        && isSafePhotoUrl(data.guardianIdPhoto)
+        && isSafePhotoUrl(data.paymentScreenshot);
+    }
+
+    function isValidPublicHostelRenewal(data) {
+      return data.status == 'pending'
+        && isSafeString(data.regId, 4, 40)
+        && isSafeString(data.utr, 1, 40)
+        && data.claimedAmount is number
+        && data.claimedAmount >= 0
+        && data.claimedAmount <= 100000
+        && isSafePhotoUrl(data.screenshot)
+        && isSafeString(data.notes, 0, 500);
+    }
+
+    function isValidPublicHostelTicket(data) {
+      return data.status == 'open'
+        && isSafeString(data.regId, 4, 40)
+        && isSafeString(data.roomNumber, 1, 20)
+        && data.category in ['WiFi', 'Plumbing', 'Electrical', 'AC / Cooler', 'Cleaning', 'Mess / Food', 'Security', 'Other']
+        && data.priority in ['low', 'medium', 'high']
+        && isSafeString(data.description, 4, 600)
+        && isSafePhotoUrl(data.photo);
+    }
+
+    function isValidPublicHostelGatePass(data) {
+      return data.status == 'pending'
+        && isSafeString(data.regId, 4, 40)
+        && isSafeString(data.roomNumber, 1, 20)
+        && isSafeString(data.fromDate, 8, 20)
+        && isSafeString(data.returnDate, 8, 20)
+        && isSafeString(data.destination, 2, 160)
+        && isSafeString(data.reason, 2, 300);
+    }
+
+    // ── Library Collections ───────────────────────────────────────────────────
+
+    match /library_config/settings {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /library_config/secrets {
+      allow read, write: if isAdmin();
+    }
+
+    match /library_public/{docId} {
       allow read: if true;
       allow write: if isAdmin();
     }
 
     match /library_students/{studentId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() || isValidPublicLibraryRegistration(request.resource.data);
+      allow update, delete: if isAdmin();
+    }
+
+    match /library_renewals/{renewalId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if isAdmin() || isValidPublicLibraryRenewal(request.resource.data);
+    }
+
+    match /library_audit_logs/{logId} {
+      allow read, create: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    // ── Hostel Collections ────────────────────────────────────────────────────
+
+    match /hostel_config/settings {
       allow read: if true;
-      allow create: if isAdmin() || isValidPublicRegistration(request.resource.data);
-      allow update: if isAdmin()
-        || (resource.data.lifecycleStatus != 'left'
-            && request.resource.data.diff(resource.data).affectedKeys()
-                .hasOnly(['pendingRenewalUtr', 'pendingRenewalScreenshot', 'pendingRenewalPlanId', 'notes'])
-            && request.resource.data.pendingRenewalPlanId in ['monthly', 'quarterly', 'halfyearly']);
-      allow delete: if isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /hostel_config/secrets {
+      allow read, write: if isAdmin();
+    }
+
+    match /hostel_public/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /hostel_rooms/{roomId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /hostel_residents/{residentId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if isAdmin() || isValidPublicHostelRegistration(request.resource.data);
+    }
+
+    match /hostel_renewals/{renewalId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if isAdmin() || isValidPublicHostelRenewal(request.resource.data);
+    }
+
+    match /hostel_tickets/{ticketId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if isAdmin() || isValidPublicHostelTicket(request.resource.data);
+    }
+
+    match /hostel_gatepasses/{passId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if isAdmin() || isValidPublicHostelGatePass(request.resource.data);
+    }
+
+    match /hostel_expenses/{expenseId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /hostel_audit_logs/{logId} {
+      allow read, create: if isAdmin();
+      allow update, delete: if false;
     }
   }
 }

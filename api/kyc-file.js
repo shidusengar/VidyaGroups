@@ -1,8 +1,8 @@
 import { get } from '@vercel/blob';
 import {
   hasVercelBlobCredentials,
+  isAllowedVidyaBlobUrl,
   isPrivateVercelBlobUrl,
-  isVercelBlobUrl,
   verifyFirebaseAdminRequest,
 } from './_blobUtils.js';
 
@@ -16,7 +16,7 @@ export async function GET(request) {
 
     const reqUrl = new URL(request.url);
     const targetUrl = reqUrl.searchParams.get('url') || '';
-    if (!isVercelBlobUrl(targetUrl)) {
+    if (!isAllowedVidyaBlobUrl(targetUrl)) {
       return Response.json({ error: 'Invalid blob URL.' }, { status: 400 });
     }
 
@@ -31,6 +31,7 @@ export async function GET(request) {
       headers: {
         'Content-Type': result.blob.contentType || 'image/jpeg',
         'Cache-Control': 'private, max-age=3600',
+        'X-Content-Type-Options': 'nosniff',
       },
     });
   } catch (err) {

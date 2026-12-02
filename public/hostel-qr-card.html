@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vidya Boys Hostel — Reception QR Standee</title>
+    <style>
+      body { font-family: system-ui, -apple-system, sans-serif; background: #eff6ff; color: #0f172a; margin: 0; padding: 24px; display: flex; justify-content: center; }
+      .card { background: #fff; max-width: 460px; width: 100%; border-radius: 22px; overflow: hidden; box-shadow: 0 20px 50px rgba(30,58,138,0.16); border: 2px solid #2563eb; text-align: center; }
+      .head { background: linear-gradient(135deg, #1e3a8a, #2563eb); color: #fff; padding: 26px 20px; }
+      .head h1 { margin: 0; font-size: 26px; }
+      .head p { margin: 6px 0 0; font-size: 13px; opacity: 0.9; }
+      .body { padding: 24px; }
+      .qr { width: 250px; height: 250px; border-radius: 14px; border: 2px solid #dbeafe; padding: 8px; background: #fff; }
+      .url { margin-top: 12px; font-weight: 700; color: #1e40af; font-size: 13px; word-break: break-all; }
+      .steps { text-align: left; background: #f8fafc; border-radius: 12px; padding: 14px 16px; margin-top: 16px; font-size: 13px; line-height: 1.65; }
+      .btn { margin-top: 16px; padding: 10px 18px; border-radius: 999px; border: none; background: #2563eb; color: #fff; font-weight: 700; cursor: pointer; }
+      @media print { .btn { display: none; } body { background: #fff; padding: 0; } }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="head">
+        <h1>Vidya Boys Hostel</h1>
+        <p>Om Vihar Colony, Near ABES College, Ghaziabad</p>
+      </div>
+      <div class="body">
+        <p style="font-weight: 700; font-size: 15px; margin-top: 0;">Scan for Admission · Rent · Complaint · Gate Pass</p>
+        <img
+          class="qr"
+          src="https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=10&data=https%3A%2F%2Fwww.vidyagroups.in%2Fhostel-register"
+          alt="Vidya Boys Hostel Reception QR"
+        />
+        <div class="url">https://www.vidyagroups.in/hostel-register</div>
+        <div class="steps">
+          <strong>1-Minute Self Service:</strong><br />
+          • New Room Admission &amp; Bed Selection<br />
+          • Monthly Rent &amp; Electricity Payment Proof<br />
+          • WiFi / Plumbing / AC Maintenance Ticket<br />
+          • Home Leave / Night Gate Pass Request
+        </div>
+        <button class="btn" onclick="window.print()">Print Reception QR Poster</button>
+      </div>
+    </div>
+  </body>
+</html>

@@ -4,12 +4,12 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import VidyaLogo from './Logo';
 
 const NAV_ITEMS = [
-  { id: '/',       label: 'Home'       },
-  { id: '/solar',  label: 'Solar'  },
-  { id: '/hostel', label: 'Hostel'  },
-  { id: '/mess',   label: 'Mess'    },
-  { id: '/library',label: 'Library' },
-  { id: '/contact',label: 'Contact' },
+  { id: '/',        label: 'Home',    newTab: false },
+  { id: '/solar',   label: 'Solar',   newTab: true  },
+  { id: '/hostel',  label: 'Hostel',  newTab: true  },
+  { id: '/mess',    label: 'Mess',    newTab: true  },
+  { id: '/library', label: 'Library', newTab: true  },
+  { id: '/contact', label: 'Contact', newTab: false },
 ];
 
 export default function Navbar() {
@@ -44,12 +44,23 @@ export default function Navbar() {
       <ul className={`nav-center${menuOpen ? ' open' : ''}`}>
         {NAV_ITEMS.map((item) => (
           <li key={item.id}>
-            <NavLink
-              to={item.id}
-              onClick={handleNavClick}
-            >
-              {item.label}
-            </NavLink>
+            {item.newTab ? (
+              <NavLink
+                to={item.id}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setMenuOpen(false)}
+              >
+                {item.label}
+              </NavLink>
+            ) : (
+              <NavLink
+                to={item.id}
+                onClick={handleNavClick}
+              >
+                {item.label}
+              </NavLink>
+            )}
           </li>
         ))}
       </ul>
@@ -57,9 +68,14 @@ export default function Navbar() {
       {/* ── Right ── */}
       <div className="nav-right">
         <a href="tel:+919999993069" className="btn-call">
-          <PhoneCall size={16} style={{marginRight: 6}} /> <span>Call Now</span>
+          <PhoneCall size={16} style={{ marginRight: 6 }} /> <span>Call Now</span>
         </a>
-        <button className="hamburger" onClick={() => setMenuOpen(!menuOpen)}>
+        <button
+          type="button"
+          className="hamburger"
+          aria-label="Toggle navigation menu"
+          onClick={() => setMenuOpen(!menuOpen)}
+        >
           <span /><span /><span />
         </button>
       </div>

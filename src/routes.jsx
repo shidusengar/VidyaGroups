@@ -4,6 +4,7 @@ import { AdminRouteGate, SiteLayout } from './components/SiteLayout';
 import Home            from './pages/Home';
 import Solar           from './pages/Solar';
 import Hostel          from './pages/Hostel';
+import HostelRegister  from './pages/HostelRegister';
 import Mess            from './pages/Mess';
 import Library         from './pages/Library';
 import LibraryRegister from './pages/LibraryRegister';
@@ -17,6 +18,7 @@ export const routes = [
       { index: true, element: <Home /> },
       { path: 'solar', element: <Solar /> },
       { path: 'hostel', element: <Hostel /> },
+      { path: 'hostel-register', element: <HostelRegister /> },
       { path: 'mess', element: <Mess /> },
       { path: 'library', element: <Library /> },
       { path: 'library-register', element: <LibraryRegister /> },
@@ -42,6 +44,10 @@ export const routes = [
   },
   {
     path: '/library-admin',
-    element: <AdminRouteGate />,
+    element: <AdminRouteGate defaultModule="library" />,
+  },
+  {
+    path: '/hostel-admin',
+    element: <AdminRouteGate defaultModule="hostel" />,
   },
 ];

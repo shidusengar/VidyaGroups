@@ -3,8 +3,34 @@ import { deleteRemoteBlobUrls, isRemoteBlobUrl } from '../utils/imageUpload';
 
 const STORAGE_STUDENTS_KEY = 'vidya_lms_students_v1';
 const STORAGE_SETTINGS_KEY = 'vidya_lms_settings_v1';
+const STORAGE_AUDIT_KEY = 'vidya_lms_audit_v1';
 const STORAGE_INIT_KEY = 'vidya_lms_initialized_v1';
 const LOCAL_EVENT_NAME = 'vidya-lms-change';
+
+const SECRET_SETTING_KEYS = [
+  'whatsappPhoneNumberId',
+  'whatsappAccessToken',
+  'whatsappTemplateName',
+  'whatsappWebhookUrl',
+];
+
+function stripSecretsFromSettings(settings) {
+  const clean = { ...settings };
+  for (const key of SECRET_SETTING_KEYS) {
+    delete clean[key];
+  }
+  delete clean.adminPassword;
+  return clean;
+}
+
+function extractSecretsFromSettings(settings) {
+  return {
+    whatsappPhoneNumberId: String(settings?.whatsappPhoneNumberId || '').trim(),
+    whatsappAccessToken: String(settings?.whatsappAccessToken || '').trim(),
+    whatsappTemplateName: String(settings?.whatsappTemplateName || '').trim(),
+    whatsappWebhookUrl: String(settings?.whatsappWebhookUrl || '').trim(),
+  };
+}
 
 export const LIBRARY_SHIFT_OPTIONS = [
   'Morning (12 Hr)',
@@ -687,13 +713,35 @@ function generateRegId() {
 
 let firestoreReady = false;
 
+function readLocalAuditLogs() {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(STORAGE_AUDIT_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalAuditLogs(logs) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(STORAGE_AUDIT_KEY, JSON.stringify(logs.slice(0, 100)));
+    window.dispatchEvent(new CustomEvent(LOCAL_EVENT_NAME));
+  } catch {
+    // ignore storage quota errors on audit log
+  }
+}
+
 function buildSnapshot(
   students,
   settings,
   mode,
   loading = false,
   error = '',
-  cloudSetupNeeded = false
+  cloudSetupNeeded = false,
+  auditLogs = []
 ) {
   const mergedSettings = mergeSettings(settings);
   const enriched = students.map((s) => enrichStudent(s, mergedSettings));
@@ -702,6 +750,7 @@ function buildSnapshot(
     students: enriched,
     settings: mergedSettings,
     metrics,
+    auditLogs,
     mode,
     loading,
     error,
@@ -709,7 +758,206 @@ function buildSnapshot(
   };
 }
 
-// ── Subscription ──────────────────────────────────────────────────────────────
+export async function writeLibraryAuditLog(action, summary, meta = {}) {
+  const entry = {
+    id: generateId(),
+    action: String(action || 'action'),
+    summary: String(summary || ''),
+    meta,
+    adminEmail: ALLOWED_ADMIN_EMAIL,
+    createdAt: new Date().toISOString(),
+  };
+
+  if (!isFirebaseConfigured() || !firestoreReady) {
+    const prev = readLocalAuditLogs();
+    writeLocalAuditLogs([entry, ...prev].slice(0, 100));
+    return entry;
+  }
+
+  try {
+    const services = await getFirebaseServices();
+    if (!services) return entry;
+    const { db, auth, firestoreModule } = services;
+    const currentEmail = String(auth?.currentUser?.email || '').toLowerCase();
+    if (currentEmail !== ALLOWED_ADMIN_EMAIL) return entry;
+    await firestoreModule.setDoc(
+      firestoreModule.doc(db, 'library_audit_logs', entry.id),
+      entry
+    );
+  } catch {
+    // Audit logging should never crash primary admin mutation
+  }
+  return entry;
+}
+
+export async function syncLibraryPublicOccupancy(studentsList = null, settingsInput = null) {
+  if (!isFirebaseConfigured() || !firestoreReady) return;
+  try {
+    const services = await getFirebaseServices();
+    if (!services) return;
+    const { db, auth, firestoreModule } = services;
+    if (String(auth?.currentUser?.email || '').toLowerCase() !== ALLOWED_ADMIN_EMAIL) {
+      return;
+    }
+
+    let sourceStudents = studentsList;
+    if (!Array.isArray(sourceStudents)) {
+      const snap = await firestoreModule.getDocs(
+        firestoreModule.collection(db, 'library_students')
+      );
+      sourceStudents = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    }
+    const merged = settingsInput ? mergeSettings(settingsInput) : await getCurrentSettings();
+    const occupiedSeats = Array.from(
+      new Set(
+        sourceStudents
+          .filter((s) => s.lifecycleStatus !== 'left' && s.seatNumber)
+          .map((s) => String(s.seatNumber))
+      )
+    ).sort();
+
+    await firestoreModule.setDoc(
+      firestoreModule.doc(db, 'library_public', 'occupancy'),
+      {
+        occupiedSeats,
+        totalSeats: merged.totalSeats,
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
+  } catch {
+    // Public occupancy sync only runs for authenticated admin
+  }
+}
+
+// ── Subscriptions (Zero-Trust Public vs Admin) ────────────────────────────────
+
+export function subscribePublicLibraryStore(listener) {
+  if (typeof window === 'undefined') {
+    return () => {};
+  }
+
+  const emitLocalPublic = (cloudSetupNeeded = false) => {
+    const snap = buildSnapshot(
+      readLocalStudents(),
+      readLocalSettings(),
+      'local',
+      false,
+      '',
+      cloudSetupNeeded
+    );
+    listener({
+      settings: snap.settings,
+      occupiedSeats: snap.metrics.occupiedSeats,
+      availableSeatsCount: snap.metrics.availableSeatsCount,
+      totalSeats: snap.settings.totalSeats,
+      mode: 'local',
+      loading: false,
+      error: '',
+      cloudSetupNeeded,
+    });
+  };
+
+  if (!isFirebaseConfigured()) {
+    queueMicrotask(() => emitLocalPublic(false));
+    const onLocal = () => emitLocalPublic(false);
+    const onStorage = (e) => {
+      if (!e.key || e.key === STORAGE_STUDENTS_KEY || e.key === STORAGE_SETTINGS_KEY) {
+        emitLocalPublic(false);
+      }
+    };
+    window.addEventListener(LOCAL_EVENT_NAME, onLocal);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(LOCAL_EVENT_NAME, onLocal);
+      window.removeEventListener('storage', onStorage);
+    };
+  }
+
+  let active = true;
+  let unsubSettings = null;
+  let unsubOccupancy = null;
+  let latestSettings = DEFAULT_LIBRARY_SETTINGS;
+  let latestOccupiedList = [];
+  let publicTotalSeats = DEFAULT_LIBRARY_SETTINGS.totalSeats;
+  let settingsLoaded = false;
+
+  const emitPublicFirebase = () => {
+    if (!active) return;
+    const merged = mergeSettings(latestSettings);
+    const effectiveTotal = Number(publicTotalSeats || merged.totalSeats) || merged.totalSeats;
+    const occupiedSeats = {};
+    for (const seat of latestOccupiedList) {
+      if (seat) occupiedSeats[seat] = true;
+    }
+    listener({
+      settings: merged,
+      occupiedSeats,
+      availableSeatsCount: Math.max(0, effectiveTotal - Object.keys(occupiedSeats).length),
+      totalSeats: effectiveTotal,
+      mode: 'firebase',
+      loading: !settingsLoaded,
+      error: '',
+      cloudSetupNeeded: false,
+    });
+  };
+
+  queueMicrotask(emitPublicFirebase);
+
+  getFirebaseServices()
+    .then((services) => {
+      if (!active || !services) return;
+      const { db, firestoreModule } = services;
+      const { doc, onSnapshot } = firestoreModule;
+
+      unsubSettings = onSnapshot(
+        doc(db, 'library_config', 'settings'),
+        (docSnap) => {
+          if (!active) return;
+          firestoreReady = true;
+          settingsLoaded = true;
+          latestSettings = docSnap.exists()
+            ? mergeSettings(docSnap.data())
+            : DEFAULT_LIBRARY_SETTINGS;
+          publicTotalSeats = latestSettings.totalSeats;
+          emitPublicFirebase();
+        },
+        () => {
+          if (!active) return;
+          emitLocalPublic(true);
+        }
+      );
+
+      unsubOccupancy = onSnapshot(
+        doc(db, 'library_public', 'occupancy'),
+        (occSnap) => {
+          if (!active) return;
+          firestoreReady = true;
+          if (occSnap.exists()) {
+            const occ = occSnap.data() || {};
+            latestOccupiedList = Array.isArray(occ.occupiedSeats) ? occ.occupiedSeats : [];
+            if (Number(occ.totalSeats) > 0) {
+              publicTotalSeats = Number(occ.totalSeats);
+            }
+          }
+          emitPublicFirebase();
+        },
+        () => {
+          // Safe fallback: empty map if occupancy doc not created yet
+          emitPublicFirebase();
+        }
+      );
+    })
+    .catch(() => {
+      if (active) emitLocalPublic(true);
+    });
+
+  return () => {
+    active = false;
+    if (unsubSettings) unsubSettings();
+    if (unsubOccupancy) unsubOccupancy();
+  };
+}
 
 export function subscribeLibraryStore(listener) {
   if (typeof window === 'undefined') {
@@ -723,7 +971,8 @@ export function subscribeLibraryStore(listener) {
       'local',
       false,
       '',
-      cloudSetupNeeded
+      cloudSetupNeeded,
+      readLocalAuditLogs()
     );
     listener(snap);
   };
@@ -732,7 +981,7 @@ export function subscribeLibraryStore(listener) {
     queueMicrotask(() => emitLocalSnapshot(false));
     const onLocal = () => emitLocalSnapshot(false);
     const onStorage = (e) => {
-      if (!e.key || e.key === STORAGE_STUDENTS_KEY || e.key === STORAGE_SETTINGS_KEY) {
+      if (!e.key || e.key === STORAGE_STUDENTS_KEY || e.key === STORAGE_SETTINGS_KEY || e.key === STORAGE_AUDIT_KEY) {
         emitLocalSnapshot(false);
       }
     };
@@ -747,8 +996,53 @@ export function subscribeLibraryStore(listener) {
   let active = true;
   let unsubStudents = null;
   let unsubSettings = null;
+  let unsubSecrets = null;
+  let unsubRenewals = null;
+  let unsubAudit = null;
   let latestStudents = [];
-  let latestSettings = DEFAULT_LIBRARY_SETTINGS;
+  let latestPublicSettings = DEFAULT_LIBRARY_SETTINGS;
+  let latestSecrets = {};
+  let latestRenewals = [];
+  let latestAuditLogs = [];
+  let lastSyncedOccupancyKey = '';
+
+  const mergePendingRenewalsIntoStudents = (studentsList, renewalsList) => {
+    const pendingByReg = new Map();
+    for (const r of renewalsList) {
+      if (r.status === 'pending' && r.regId && !pendingByReg.has(r.regId)) {
+        pendingByReg.set(r.regId, r);
+      }
+    }
+    return studentsList.map((st) => {
+      const matched = pendingByReg.get(st.regId);
+      if (!matched) return st;
+      return {
+        ...st,
+        pendingRenewalId: matched.id,
+        pendingRenewalUtr: matched.utr || st.pendingRenewalUtr || '',
+        pendingRenewalScreenshot: matched.screenshot || st.pendingRenewalScreenshot || '',
+        pendingRenewalPlanId: matched.planId || st.pendingRenewalPlanId || st.planId,
+        pendingRenewalNotes: matched.notes || '',
+      };
+    });
+  };
+
+  const emitAdminFirebase = () => {
+    if (!active) return;
+    const combinedSettings = mergeSettings({ ...latestPublicSettings, ...latestSecrets });
+    const studentsWithRenewals = mergePendingRenewalsIntoStudents(latestStudents, latestRenewals);
+    listener(
+      buildSnapshot(
+        studentsWithRenewals,
+        combinedSettings,
+        'firebase',
+        false,
+        '',
+        false,
+        latestAuditLogs
+      )
+    );
+  };
 
   queueMicrotask(() => {
     if (active) {
@@ -759,7 +1053,8 @@ export function subscribeLibraryStore(listener) {
           firestoreReady ? 'firebase' : 'local',
           !firestoreReady,
           '',
-          false
+          false,
+          readLocalAuditLogs()
         )
       );
     }
@@ -782,7 +1077,7 @@ export function subscribeLibraryStore(listener) {
     .then((services) => {
       if (!active || !services) return;
       const { db, firestoreModule } = services;
-      const { collection, doc, onSnapshot, query, orderBy } = firestoreModule;
+      const { collection, doc, onSnapshot, query, orderBy, limit } = firestoreModule;
 
       const studentsQuery = query(
         collection(db, 'library_students'),
@@ -796,7 +1091,16 @@ export function subscribeLibraryStore(listener) {
           firestoreReady = true;
           clearTimeout(setupTimer);
           latestStudents = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-          listener(buildSnapshot(latestStudents, latestSettings, 'firebase', false, '', false));
+          const occKey = `${latestPublicSettings.totalSeats}:${latestStudents
+            .filter((s) => s.lifecycleStatus !== 'left' && s.seatNumber)
+            .map((s) => s.seatNumber)
+            .sort()
+            .join(',')}`;
+          if (occKey !== lastSyncedOccupancyKey) {
+            lastSyncedOccupancyKey = occKey;
+            syncLibraryPublicOccupancy(latestStudents, latestPublicSettings);
+          }
+          emitAdminFirebase();
         },
         () => {
           if (!active) return;
@@ -810,11 +1114,11 @@ export function subscribeLibraryStore(listener) {
         doc(db, 'library_config', 'settings'),
         (docSnap) => {
           if (!active) return;
-          latestSettings = docSnap.exists()
+          latestPublicSettings = docSnap.exists()
             ? mergeSettings(docSnap.data())
             : DEFAULT_LIBRARY_SETTINGS;
           if (firestoreReady) {
-            listener(buildSnapshot(latestStudents, latestSettings, 'firebase', false, '', false));
+            emitAdminFirebase();
           }
         },
         () => {
@@ -823,6 +1127,36 @@ export function subscribeLibraryStore(listener) {
             emitLocalSnapshot(true);
           }
         }
+      );
+
+      unsubSecrets = onSnapshot(
+        doc(db, 'library_config', 'secrets'),
+        (secSnap) => {
+          if (!active) return;
+          latestSecrets = secSnap.exists() ? extractSecretsFromSettings(secSnap.data()) : {};
+          if (firestoreReady) emitAdminFirebase();
+        },
+        () => {}
+      );
+
+      unsubRenewals = onSnapshot(
+        query(collection(db, 'library_renewals'), orderBy('createdAt', 'desc'), limit(100)),
+        (renSnap) => {
+          if (!active) return;
+          latestRenewals = renSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          if (firestoreReady) emitAdminFirebase();
+        },
+        () => {}
+      );
+
+      unsubAudit = onSnapshot(
+        query(collection(db, 'library_audit_logs'), orderBy('createdAt', 'desc'), limit(100)),
+        (audSnap) => {
+          if (!active) return;
+          latestAuditLogs = audSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          if (firestoreReady) emitAdminFirebase();
+        },
+        () => {}
       );
     })
     .catch(() => {
@@ -838,6 +1172,9 @@ export function subscribeLibraryStore(listener) {
     window.removeEventListener(LOCAL_EVENT_NAME, onLocalWhileFallback);
     if (unsubStudents) unsubStudents();
     if (unsubSettings) unsubSettings();
+    if (unsubSecrets) unsubSecrets();
+    if (unsubRenewals) unsubRenewals();
+    if (unsubAudit) unsubAudit();
   };
 }
 
@@ -884,7 +1221,51 @@ async function saveStudentRecord(student) {
   return student;
 }
 
-// ── CRUD Operations ───────────────────────────────────────────────────────────
+export async function submitPublicLibraryRenewal({
+  regId,
+  planId = 'monthly',
+  utr = '',
+  screenshot = '',
+  notes = '',
+} = {}) {
+  const cleanRegId = String(regId || '').trim();
+  const cleanUtr = String(utr || '').trim();
+  const cleanPlanId = ['monthly', 'quarterly', 'halfyearly'].includes(planId) ? planId : 'monthly';
+  if (!cleanRegId) throw new Error('Registration ID is required.');
+  if (!cleanUtr) throw new Error('UTR or screenshot reference is required.');
+
+  if (!isFirebaseConfigured() || !firestoreReady) {
+    const list = readLocalStudents();
+    const target = list.find((s) => String(s.regId || '').toLowerCase() === cleanRegId.toLowerCase());
+    if (target) {
+      await updateStudentDetails(target.id, {
+        pendingRenewalUtr: cleanUtr,
+        pendingRenewalScreenshot: screenshot || '',
+        pendingRenewalPlanId: cleanPlanId,
+        notes: `${target.notes ? `${target.notes} | ` : ''}${notes || `Renewal UTR: ${cleanUtr}`}`,
+      });
+    }
+    return { id: generateId(), regId: cleanRegId, planId: cleanPlanId, utr: cleanUtr, status: 'pending' };
+  }
+
+  const services = await getFirebaseServices();
+  const { db, firestoreModule } = services;
+  const payload = {
+    regId: cleanRegId.slice(0, 40),
+    planId: cleanPlanId,
+    utr: cleanUtr.slice(0, 40),
+    screenshot: String(screenshot || ''),
+    notes: String(notes || '').slice(0, 500),
+    status: 'pending',
+    createdAt: new Date().toISOString(),
+  };
+  const renewalId = generateId();
+  await firestoreModule.setDoc(
+    firestoreModule.doc(db, 'library_renewals', renewalId),
+    payload
+  );
+  return { id: renewalId, ...payload };
+}
 
 export async function submitStudentRegistration(formData) {
   const settings = await getCurrentSettings();
@@ -1008,6 +1389,11 @@ export async function createWalkInStudent(formData) {
   };
 
   await saveStudentRecord(student);
+  await syncLibraryPublicOccupancy(null, settings);
+  await writeLibraryAuditLog('walkin', `Added walk-in student ${student.name} (${student.regId})`, {
+    seatNumber: student.seatNumber,
+    planPrice: student.planPrice,
+  });
   return enrichStudent(student, settings);
 }
 
@@ -1095,6 +1481,11 @@ export async function approveStudentRegistration(
   };
 
   await saveStudentRecord(updated);
+  await syncLibraryPublicOccupancy(null, settings);
+  await writeLibraryAuditLog('approve', `Approved ${updated.name} (${updated.regId}) on seat ${updated.seatNumber || 'Counter'}`, {
+    planPrice: updated.planPrice,
+    amountPaid: updated.amountPaid,
+  });
   return enrichStudent(updated, settings);
 }
 
@@ -1143,10 +1534,32 @@ export async function renewStudentSubscription(
     amountPaid: paidNum,
     pendingRenewalUtr: '',
     pendingRenewalPlanId: '',
+    pendingRenewalScreenshot: '',
     payments,
   };
 
   await saveStudentRecord(updated);
+  if (isFirebaseConfigured() && firestoreReady && existing.regId) {
+    try {
+      const services = await getFirebaseServices();
+      if (services) {
+        const { db, firestoreModule } = services;
+        const q = firestoreModule.query(
+          firestoreModule.collection(db, 'library_renewals'),
+          firestoreModule.where('regId', '==', existing.regId)
+        );
+        const snap = await firestoreModule.getDocs(q);
+        await Promise.all(snap.docs.map((d) => firestoreModule.deleteDoc(d.ref)));
+      }
+    } catch {
+      // Ignore cleanup errors on optional pending renewal dropbox docs
+    }
+  }
+  await syncLibraryPublicOccupancy(null, settings);
+  await writeLibraryAuditLog('renew', `Renewed ${updated.name} (${updated.regId}) — ₹${paidNum}`, {
+    planId: plan.id,
+    newExpiryDate,
+  });
   return enrichStudent(updated, settings);
 }
 
@@ -1164,6 +1577,8 @@ export async function markStudentAsLeft(studentId, note = '') {
   };
 
   await saveStudentRecord(updated);
+  await syncLibraryPublicOccupancy(null, null);
+  await writeLibraryAuditLog('left', `Marked ${updated.name} (${updated.regId}) as Left; vacated ${updated.previousSeat || 'none'}`);
   return updated;
 }
 
@@ -1207,6 +1622,11 @@ export async function rejoinLibraryStudent(
   };
 
   await saveStudentRecord(updated);
+  await syncLibraryPublicOccupancy(null, settings);
+  await writeLibraryAuditLog('rejoin', `Rejoined ${updated.name} (${updated.regId}) on seat ${updated.seatNumber || 'Counter'}`, {
+    planPrice: updated.planPrice,
+    amountPaid: updated.amountPaid,
+  });
   return enrichStudent(updated, settings);
 }
 
@@ -1286,6 +1706,8 @@ export async function updateStudentDetails(studentId, patch) {
   };
 
   await saveStudentRecord(updated);
+  await syncLibraryPublicOccupancy(null, null);
+  await writeLibraryAuditLog('edit', `Updated record for ${updated.name} (${updated.regId})`);
   return updated;
 }
 
@@ -1308,6 +1730,10 @@ export async function removeStudentRecord(studentId) {
     const services = await getFirebaseServices();
     const { db, firestoreModule } = services;
     await firestoreModule.deleteDoc(firestoreModule.doc(db, 'library_students', studentId));
+    await syncLibraryPublicOccupancy(null, null);
+    if (existing) {
+      await writeLibraryAuditLog('delete', `Deleted record for ${existing.name} (${existing.regId})`);
+    }
   }
 
   if (blobUrlsToDelete.length > 0) {
@@ -1337,16 +1763,32 @@ export async function updateLibrarySettings(patch) {
 
   if (!isFirebaseConfigured() || !firestoreReady) {
     writeLocalSettings(next);
+    await writeLibraryAuditLog('settings', 'Updated Vidya Library settings');
     return next;
   }
 
   const services = await getFirebaseServices();
   const { db, firestoreModule } = services;
-  await firestoreModule.setDoc(
-    firestoreModule.doc(db, 'library_config', 'settings'),
-    next,
-    { merge: true }
-  );
+  const publicSettings = stripSecretsFromSettings(next);
+  for (const secretKey of SECRET_SETTING_KEYS) {
+    publicSettings[secretKey] = firestoreModule.deleteField();
+  }
+  const secretPayload = extractSecretsFromSettings(next);
+
+  await Promise.all([
+    firestoreModule.setDoc(
+      firestoreModule.doc(db, 'library_config', 'settings'),
+      publicSettings,
+      { merge: true }
+    ),
+    firestoreModule.setDoc(
+      firestoreModule.doc(db, 'library_config', 'secrets'),
+      secretPayload,
+      { merge: true }
+    ),
+  ]);
+  await syncLibraryPublicOccupancy(null, next);
+  await writeLibraryAuditLog('settings', 'Updated Vidya Library configuration & API secrets');
   return next;
 }
 
@@ -1365,6 +1807,8 @@ export async function resetDemoData() {
     firestoreModule.collection(db, 'library_students')
   );
   await Promise.all(snap.docs.map((d) => firestoreModule.deleteDoc(d.ref)));
+  await syncLibraryPublicOccupancy([], null);
+  await writeLibraryAuditLog('reset', 'Cleared all library student records');
 }
 
 // ── Dynamic UPI QR & Reminder Helpers ─────────────────────────────────────────
@@ -1454,8 +1898,15 @@ export function buildRenewalPaymentLink(student, settings = DEFAULT_LIBRARY_SETT
       ? `${window.location.origin}/library-register`
       : 'https://www.vidyagroups.in/library-register';
   const baseUrl = configuredBase || fallbackBase;
-  const regId = student?.regId ? `?renew=${encodeURIComponent(student.regId)}` : '';
-  return `${baseUrl}${regId}`;
+  if (!student?.regId) return baseUrl;
+  const params = new URLSearchParams();
+  params.set('renew', String(student.regId));
+  if (student.planId) params.set('plan', String(student.planId));
+  if (Number(student.planPrice) > 0) params.set('amt', String(student.planPrice));
+  if (student.seatNumber) params.set('seat', String(student.seatNumber));
+  const firstName = String(student.name || '').trim().split(/\s+/)[0];
+  if (firstName) params.set('name', firstName);
+  return `${baseUrl}?${params.toString()}`;
 }
 
 export function buildReminderMessage(student, settings = DEFAULT_LIBRARY_SETTINGS) {
@@ -1642,11 +2093,12 @@ export function exportStudentsToCSV(students) {
   ];
 
   const escapeCSV = (val) => {
-    const str = String(val ?? '');
-    if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-      return `"${str.replaceAll('"', '""')}"`;
+    const rawStr = String(val ?? '');
+    const safeStr = /^[=+\-@\t\r]/.test(rawStr) ? `'${rawStr}` : rawStr;
+    if (safeStr.includes(',') || safeStr.includes('"') || safeStr.includes('\n')) {
+      return `"${safeStr.replaceAll('"', '""')}"`;
     }
-    return str;
+    return safeStr;
   };
 
   const rows = students.map((s) => [

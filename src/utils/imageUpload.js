@@ -37,6 +37,61 @@ export const KYC_PHOTO_SLOTS = [
   },
 ];
 
+export const HOSTEL_KYC_PHOTO_SLOTS = [
+  {
+    field: 'studentPhoto',
+    kind: 'student-photo',
+    scope: 'hostel',
+    label: 'Student Photo (Passport / Selfie)',
+    shortLabel: 'Student Photo',
+    hint: 'Clear face photo for hostel ID & entry register',
+    maxDim: 480,
+    blobMaxChars: 140000,
+    inlineMaxDim: 340,
+    inlineMaxChars: 50000,
+    aspect: 'portrait',
+  },
+  {
+    field: 'aadhaarFrontPhoto',
+    kind: 'aadhaar-front',
+    scope: 'hostel',
+    label: 'Aadhaar Card — Front Side',
+    shortLabel: 'Aadhaar Front',
+    hint: 'Front side showing Photo, Name & Aadhaar No.',
+    maxDim: 1100,
+    blobMaxChars: 350000,
+    inlineMaxDim: 680,
+    inlineMaxChars: 110000,
+    aspect: 'card',
+  },
+  {
+    field: 'aadhaarBackPhoto',
+    kind: 'aadhaar-back',
+    scope: 'hostel',
+    label: 'Aadhaar Card — Back Side',
+    shortLabel: 'Aadhaar Back',
+    hint: 'Back side showing Permanent Address',
+    maxDim: 1100,
+    blobMaxChars: 350000,
+    inlineMaxDim: 680,
+    inlineMaxChars: 110000,
+    aspect: 'card',
+  },
+  {
+    field: 'guardianIdPhoto',
+    kind: 'guardian-id',
+    scope: 'hostel',
+    label: "Parent / Guardian ID (or College ID)",
+    shortLabel: 'Guardian / College ID',
+    hint: 'Parent Aadhaar or College Admission Card',
+    maxDim: 1100,
+    blobMaxChars: 350000,
+    inlineMaxDim: 680,
+    inlineMaxChars: 110000,
+    aspect: 'card',
+  },
+];
+
 export const PAYMENT_PROOF_SLOT = {
   field: 'paymentScreenshot',
   kind: 'payment-proof',
@@ -109,6 +164,7 @@ export function compressImageFile(
 export async function uploadKycOrProofImage(file, slotConfig = {}) {
   const {
     kind = 'kyc-doc',
+    scope = 'library',
     maxDim = 900,
     blobMaxChars = 300000,
     inlineMaxDim = 600,
@@ -127,7 +183,7 @@ export async function uploadKycOrProofImage(file, slotConfig = {}) {
       const res = await fetch('/api/upload-kyc', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dataUrl: blobDataUrl, kind }),
+        body: JSON.stringify({ dataUrl: blobDataUrl, kind, scope }),
       });
 
       const contentType = res.headers.get('content-type') || '';

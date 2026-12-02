@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import StatsBar        from '../components/StatsBar';
 import TestimonialCard from '../components/TestimonialCard';
 import ContactForm     from '../components/ContactForm';
+import HostelRegistrationForm from '../components/HostelRegistrationForm';
 
 const HOSTEL_STATS = [
   { num: '50+',  label: 'Rooms Available'         },
@@ -73,6 +74,8 @@ const DOUBLE_FEATURES = ['Furnished room (2 beds, 2 tables, almirah)',  'High-sp
 export default function Hostel() {
   const scrollToRooms = () =>
     document.getElementById('hostel-rooms')?.scrollIntoView({ behavior: 'smooth' });
+  const scrollToAdmission = () =>
+    document.getElementById('hostel-admission')?.scrollIntoView({ behavior: 'smooth' });
 
   return (
     <div>
@@ -165,6 +168,9 @@ export default function Hostel() {
           </div>
           <div className="hero-btns">
             <button className="btn-primary" onClick={scrollToRooms}>View Rooms & Pricing ↓</button>
+            <button type="button" className="btn-outline" onClick={scrollToAdmission}>
+              Book Bed Online →
+            </button>
             <a href="https://wa.me/919999993069?text=I%20want%20to%20enquire%20about%20Vidya%20Boys%20Hostel" className="btn-outline">
               <MessageCircle size={18} style={{marginRight: 6}} /> Book a Visit
             </a>
@@ -383,6 +389,23 @@ export default function Hostel() {
             <h3 style={{ marginBottom: '10px', fontSize: '1.1rem' }}>How is the mess food?</h3>
             <p style={{ color: 'var(--text-muted)' }}>100% Pure Veg home-style food. Daily fresh vegetables, roti, rice, and special items on weekends.</p>
           </div>
+        </div>
+      </section>
+
+      {/* ── Online Bed Booking & Portal ── */}
+      <section className="section" id="hostel-admission">
+        <div className="section-header">
+          <span className="section-tag">Smart Hostel Portal</span>
+          <h2>Online Room Admission &amp; Student Services</h2>
+          <p>
+            Select an available bed by floor, pay monthly rent, raise maintenance tickets, or open the{' '}
+            <Link to="/hostel-register" style={{ color: 'var(--hostel-color)', fontWeight: 700 }}>
+              Full-Page Hostel Portal ↗
+            </Link>
+          </p>
+        </div>
+        <div style={{ width: '100%', maxWidth: '100%', margin: '0 auto' }}>
+          <HostelRegistrationForm compact />
         </div>
       </section>
 
