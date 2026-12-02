@@ -83,7 +83,7 @@ export async function putBlobAdaptive(pathname, buffer, contentType) {
       const msg = String(err?.message || '').toLowerCase();
       const isAccessMismatch =
         msg.includes('access') || msg.includes('private') || msg.includes('public');
-      if (!isAccessMismatch) {
+      if (cachedDetectedAccess && !isAccessMismatch) {
         throw err;
       }
     }
