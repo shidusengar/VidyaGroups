@@ -104,7 +104,7 @@ function getInitials(name) {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-export default function LibraryAdmin({ embedded = false, onSwitchModule = null }) {
+export default function LibraryAdmin({ embedded = false }) {
   const [storeState, setStoreState] = useState({
     students: [],
     settings: DEFAULT_LIBRARY_SETTINGS,
@@ -558,15 +558,6 @@ export default function LibraryAdmin({ embedded = false, onSwitchModule = null }
               </div>
 
               <div className="lms-topbar-actions">
-                {onSwitchModule && (
-                  <button
-                    type="button"
-                    className="lms-btn lms-btn-outline"
-                    onClick={() => onSwitchModule('hostel')}
-                  >
-                    🏠 Switch to Hostel Admin
-                  </button>
-                )}
                 <button
                   type="button"
                   className="lms-btn lms-btn-primary"

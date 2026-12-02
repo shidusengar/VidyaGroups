@@ -101,7 +101,7 @@ const FILTER_PILLS = [
   { id: 'left', label: 'Checked Out' },
 ];
 
-export default function HostelAdmin({ embedded = false, onSwitchModule = null }) {
+export default function HostelAdmin({ embedded = false }) {
   const [storeState, setStoreState] = useState({
     residents: [],
     rooms: DEFAULT_HOSTEL_ROOMS,
@@ -314,15 +314,6 @@ export default function HostelAdmin({ embedded = false, onSwitchModule = null })
           </div>
 
           <div className="lms-topbar-actions">
-            {onSwitchModule && (
-              <button
-                type="button"
-                className="lms-btn lms-btn-outline"
-                onClick={() => onSwitchModule('library')}
-              >
-                📚 Switch to Library Admin
-              </button>
-            )}
             <button
               type="button"
               className="lms-btn lms-btn-primary"

@@ -294,9 +294,9 @@ export default function AdminPortal({ defaultModule = 'library' }) {
       </div>
 
       {activeModule === 'hostel' ? (
-        <HostelAdmin embedded onSwitchModule={setActiveModule} />
+        <HostelAdmin embedded />
       ) : (
-        <LibraryAdmin embedded onSwitchModule={setActiveModule} />
+        <LibraryAdmin embedded />
       )}
     </div>
   );
