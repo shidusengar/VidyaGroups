@@ -3,7 +3,6 @@ import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router-dom';
 import StatsBar        from '../components/StatsBar';
 import TestimonialCard from '../components/TestimonialCard';
-import ContactForm     from '../components/ContactForm';
 import HostelRegistrationForm from '../components/HostelRegistrationForm';
 
 const HOSTEL_STATS = [
@@ -53,16 +52,7 @@ const DOCS = ['Aadhaar Card (student)', 'College ID / Admission letter', "Parent
 const CONTACT_ITEMS = [
   [<Phone size={24} color='var(--text-muted)' />, '+91 99999 93069',                         'Mon–Sat, 9am–7pm'                   ],
   [<MessageCircle size={24} color='var(--text-muted)' />, 'WhatsApp: +91 99999 93069',               '24/7 Available'                     ],
-  [<MapPin size={24} color='var(--text-muted)' />, '[Your hostel address], Ghaziabad, UP',    'Walk-in visits welcome — Mon to Sat'],
-];
-
-const CONTACT_FIELDS = [
-  { name: 'name',    label: "Student's Name *",     type: 'text',    placeholder: 'Full name'                    },
-  { name: 'mobile',  label: 'Mobile Number *',       type: 'tel',     placeholder: "Student or parent's number"  },
-  { name: 'room',    label: 'Room Type Needed',      type: 'select',  options: ['Single Room','Double Room','Not decided yet'] },
-  { name: 'college', label: 'College / Course',      type: 'text',    placeholder: 'e.g. AKTU, B.Tech CSE'       },
-  { name: 'date',    label: 'Joining Date (approx.)',type: 'text',    placeholder: 'e.g. July 2025'              },
-  { name: 'query',   label: 'Any Questions? (optional)', type: 'textarea', placeholder: 'Ask anything about the hostel...' },
+  [<MapPin size={24} color='var(--text-muted)' />, 'Om Vihar Colony, Near ABES College, Ghaziabad', 'Walk-in visits welcome — Mon to Sat'],
 ];
 
 const SINGLE_FEATURES = ['Furnished room (bed, table, chair, almirah)',
@@ -392,34 +382,17 @@ export default function Hostel() {
         </div>
       </section>
 
-      {/* ── Online Bed Booking & Portal ── */}
+      {/* ── Online Bed Booking & Admission Portal ── */}
       <section className="section" id="hostel-admission">
         <div className="section-header">
           <span className="section-tag">Smart Hostel Portal</span>
-          <h2>Online Room Admission &amp; Student Services</h2>
-          <p>
-            Select an available bed by floor, pay monthly rent, raise maintenance tickets, or open the{' '}
-            <Link to="/hostel-register" style={{ color: 'var(--hostel-color)', fontWeight: 700 }}>
-              Full-Page Hostel Portal ↗
-            </Link>
-          </p>
-        </div>
-        <div style={{ width: '100%', maxWidth: '100%', margin: '0 auto' }}>
-          <HostelRegistrationForm compact />
-        </div>
-      </section>
-
-      {/* ── Admission Enquiry ── */}
-      <section className="section section-alt" id="hostel-contact">
-        <div className="section-header">
-          <span className="section-tag">Admission Enquiry</span>
-          <h2>Book Your Room Today</h2>
-          <p>Limited rooms available. Provide your details and we will contact you within hours.</p>
+          <h2>Book Your Bed &amp; Online Admission</h2>
+          <p>Limited rooms available. Select your bed, pay rent, raise complaints, or visit us anytime.</p>
         </div>
         <div className="contact-wrap">
           <div className="contact-info">
             <h3>Visit or Call</h3>
-            <p>Come visit the hostel in person — we'd love to show you around. Or simply WhatsApp us and we'll answer all your questions.</p>
+            <p>Come visit the hostel in person — we&apos;d love to show you around. Or book your bed online in 60 seconds.</p>
             {CONTACT_ITEMS.map(([icon, main, sub]) => (
               <div key={main} className="contact-item">
                 <div className="contact-item-icon">{icon}</div>
@@ -432,6 +405,14 @@ export default function Hostel() {
                 {DOCS.map((d) => <li key={d} style={{ fontSize: 12, color: 'var(--text-muted)', padding: '3px 0' }}>• {d}</li>)}
               </ul>
             </div>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
+              <Link to="/hostel-register" className="lms-btn lms-btn-outline lms-btn-sm">
+                Full Hostel Portal ↗
+              </Link>
+              <a href="https://admin.vidyagroups.in/?module=hostel" className="lms-btn lms-btn-outline lms-btn-sm">
+                <ShieldCheck size={14} /> Warden Dashboard
+              </a>
+            </div>
             <div style={{ marginTop: 14, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
               <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>Popular Searches:</span>
               <Link to="/hostel-near-abes-college" style={{ fontSize: 12, fontWeight: 600, color: 'var(--hostel-color)', textDecoration: 'underline' }}>Hostel near ABES College</Link>
@@ -439,11 +420,7 @@ export default function Hostel() {
               <Link to="/library" style={{ fontSize: 12, fontWeight: 600, color: 'var(--hostel-color)', textDecoration: 'underline' }}>24×7 Study Library</Link>
             </div>
           </div>
-          <ContactForm
-            fields={CONTACT_FIELDS}
-            submitLabel="Send Admission Enquiry →"
-            onSubmit={() => alert('Shukriya! Hum jald contact karenge. <HomeIcon size={24} />\nWhatsApp: +91 99999 93069')}
-          />
+          <HostelRegistrationForm compact />
         </div>
       </section>
 

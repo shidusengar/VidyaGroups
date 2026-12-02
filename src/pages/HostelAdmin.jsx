@@ -490,7 +490,7 @@ export default function HostelAdmin({ embedded = false, onSwitchModule = null })
                   <button
                     key={pill.id}
                     type="button"
-                    className={`lms-pill ${statusFilter === pill.id ? 'active' : ''}`}
+                    className={`lms-filter-pill ${statusFilter === pill.id ? 'active' : ''}`}
                     onClick={() => {
                       setStatusFilter(pill.id);
                       setResPage(1);
@@ -733,7 +733,7 @@ export default function HostelAdmin({ embedded = false, onSwitchModule = null })
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button
                   type="button"
-                  className={`lms-pill ${floorFilter === 'all' ? 'active' : ''}`}
+                  className={`lms-filter-pill ${floorFilter === 'all' ? 'active' : ''}`}
                   onClick={() => setFloorFilter('all')}
                 >
                   All Floors ({rooms.length})
@@ -742,7 +742,7 @@ export default function HostelAdmin({ embedded = false, onSwitchModule = null })
                   <button
                     key={fl}
                     type="button"
-                    className={`lms-pill ${Number(floorFilter) === fl ? 'active' : ''}`}
+                    className={`lms-filter-pill ${Number(floorFilter) === fl ? 'active' : ''}`}
                     onClick={() => setFloorFilter(fl)}
                   >
                     Floor {fl}
@@ -1313,7 +1313,7 @@ function TicketsAndPassesPanel({ tickets, gatePasses, residents, onNotify }) {
               <button
                 key={f}
                 type="button"
-                className={`lms-pill ${ticketFilter === f ? 'active' : ''}`}
+                className={`lms-filter-pill ${ticketFilter === f ? 'active' : ''}`}
                 onClick={() => setTicketFilter(f)}
               >
                 {f === 'all' ? 'All' : f === 'open' ? 'Open' : 'Resolved'}
