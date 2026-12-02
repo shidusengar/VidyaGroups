@@ -2,6 +2,46 @@ import { useEffect, useState } from 'react';
 import { getLibraryAdminToken } from '../services/libraryStore';
 import { isPrivateBlobUrl } from '../utils/imageUpload';
 
+const MAX_CACHE_ITEMS = 80;
+const privateBlobUrlCache = new Map();
+const inFlightRequests = new Map();
+
+function fetchPrivateBlobObjectUrl(src) {
+  if (privateBlobUrlCache.has(src)) {
+    return Promise.resolve(privateBlobUrlCache.get(src));
+  }
+  if (inFlightRequests.has(src)) {
+    return inFlightRequests.get(src);
+  }
+
+  const reqPromise = (async () => {
+    const token = await getLibraryAdminToken();
+    if (!token) throw new Error('Admin login required');
+
+    const res = await fetch(`/api/kyc-file?url=${encodeURIComponent(src)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+    const blob = await res.blob();
+    const objUrl = URL.createObjectURL(blob);
+
+    if (privateBlobUrlCache.size >= MAX_CACHE_ITEMS) {
+      const oldestKey = privateBlobUrlCache.keys().next().value;
+      const oldestUrl = privateBlobUrlCache.get(oldestKey);
+      privateBlobUrlCache.delete(oldestKey);
+      if (oldestUrl) URL.revokeObjectURL(oldestUrl);
+    }
+    privateBlobUrlCache.set(src, objUrl);
+    return objUrl;
+  })().finally(() => {
+    inFlightRequests.delete(src);
+  });
+
+  inFlightRequests.set(src, reqPromise);
+  return reqPromise;
+}
+
 export default function KycImage({
   src,
   alt = 'Document photo',
@@ -11,50 +51,29 @@ export default function KycImage({
   onClick,
 }) {
   const needsAuthProxy = isPrivateBlobUrl(src);
+  const cachedObjectUrl = needsAuthProxy && src ? privateBlobUrlCache.get(src) || '' : '';
   const [resolvedState, setResolvedState] = useState({ source: '', url: '', failed: false });
 
   useEffect(() => {
-    if (!needsAuthProxy || !src) return undefined;
+    if (!needsAuthProxy || !src || cachedObjectUrl) return undefined;
 
     let active = true;
-    let createdObjectUrl = '';
-    const controller = new AbortController();
-
-    (async () => {
-      try {
-        const token = await getLibraryAdminToken();
-        if (!token) {
-          throw new Error('Admin login required');
-        }
-        const res = await fetch(`/api/kyc-file?url=${encodeURIComponent(src)}`, {
-          headers: { Authorization: `Bearer ${token}` },
-          signal: controller.signal,
-        });
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`);
-        }
-        const blob = await res.blob();
-        createdObjectUrl = URL.createObjectURL(blob);
+    fetchPrivateBlobObjectUrl(src)
+      .then((objUrl) => {
         if (active) {
-          setResolvedState({ source: src, url: createdObjectUrl, failed: false });
-        } else {
-          URL.revokeObjectURL(createdObjectUrl);
+          setResolvedState({ source: src, url: objUrl, failed: false });
         }
-      } catch {
-        if (active && !controller.signal.aborted) {
+      })
+      .catch(() => {
+        if (active) {
           setResolvedState({ source: src, url: '', failed: true });
         }
-      }
-    })();
+      });
 
     return () => {
       active = false;
-      controller.abort();
-      if (createdObjectUrl) {
-        URL.revokeObjectURL(createdObjectUrl);
-      }
     };
-  }, [src, needsAuthProxy]);
+  }, [src, needsAuthProxy, cachedObjectUrl]);
 
   if (!src) return fallback;
 
@@ -70,11 +89,12 @@ export default function KycImage({
     );
   }
 
-  const isCurrentSource = resolvedState.source === src;
-  if (isCurrentSource && resolvedState.url) {
+  const finalUrl =
+    cachedObjectUrl || (resolvedState.source === src ? resolvedState.url : '');
+  if (finalUrl) {
     return (
       <img
-        src={resolvedState.url}
+        src={finalUrl}
         alt={alt}
         className={className}
         style={style}
@@ -85,6 +105,7 @@ export default function KycImage({
 
   if (fallback) return fallback;
 
+  const isFailed = resolvedState.source === src && resolvedState.failed;
   return (
     <div
       className={className}
@@ -100,7 +121,7 @@ export default function KycImage({
         ...style,
       }}
     >
-      {isCurrentSource && resolvedState.failed ? 'Unavailable' : 'Loading...'}
+      {isFailed ? 'Unavailable' : 'Loading...'}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
 import {
   AlertTriangle,
@@ -37,6 +37,7 @@ import {
 } from 'lucide-react';
 import KycImage from '../components/KycImage';
 import VidyaLogo from '../components/Logo';
+import PaginationBar from '../components/PaginationBar';
 import StudentKycUploadGrid from '../components/StudentKycUploadGrid';
 import {
   ALLOWED_ADMIN_EMAIL,
@@ -130,6 +131,11 @@ export default function LibraryAdmin() {
   const [activeTab, setActiveTab] = useState('students');
   const [statusFilter, setStatusFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [studentPage, setStudentPage] = useState(1);
+  const [studentPageSize, setStudentPageSize] = useState(10);
+  const [reminderPage, setReminderPage] = useState(1);
+  const studentListTopRef = useRef(null);
+  const reminderListTopRef = useRef(null);
   const [selectedSeat, setSelectedSeat] = useState(null);
   const [toastMsg, setToastMsg] = useState('');
   const [sendingBulk, setSendingBulk] = useState(false);
@@ -242,6 +248,36 @@ export default function LibraryAdmin() {
       .sort((a, b) => a.daysRemaining - b.daysRemaining);
   }, [students]);
 
+  const REMINDER_PAGE_SIZE = 10;
+
+  const totalStudentPages = Math.max(1, Math.ceil(filteredStudents.length / studentPageSize));
+  const safeStudentPage = Math.min(Math.max(1, studentPage), totalStudentPages);
+  const paginatedStudents = useMemo(() => {
+    const start = (safeStudentPage - 1) * studentPageSize;
+    return filteredStudents.slice(start, start + studentPageSize);
+  }, [filteredStudents, safeStudentPage, studentPageSize]);
+
+  const totalReminderPages = Math.max(1, Math.ceil(reminderQueue.length / REMINDER_PAGE_SIZE));
+  const safeReminderPage = Math.min(Math.max(1, reminderPage), totalReminderPages);
+  const paginatedReminders = useMemo(() => {
+    const start = (safeReminderPage - 1) * REMINDER_PAGE_SIZE;
+    return reminderQueue.slice(start, start + REMINDER_PAGE_SIZE);
+  }, [reminderQueue, safeReminderPage]);
+
+  const handleStudentPageChange = (nextPage) => {
+    setStudentPage(nextPage);
+    if (studentListTopRef.current) {
+      studentListTopRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const handleReminderPageChange = (nextPage) => {
+    setReminderPage(nextPage);
+    if (reminderListTopRef.current) {
+      reminderListTopRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
   const seatLabels = useMemo(() => getSeatLabels(settings.totalSeats), [settings.totalSeats]);
 
   const handleWhatsAppRemind = async (student) => {
@@ -320,6 +356,7 @@ export default function LibraryAdmin() {
 
   const jumpToStatus = (filterId) => {
     setStatusFilter(filterId);
+    setStudentPage(1);
     setActiveTab('students');
   };
 
@@ -711,7 +748,7 @@ export default function LibraryAdmin() {
 
             {/* ── TAB 1: STUDENTS TABLE ── */}
             {activeTab === 'students' && (
-              <div>
+              <div ref={studentListTopRef}>
                 <div className="lms-toolbar">
                   <div className="lms-search-box">
                     <Search size={15} className="lms-search-icon" />
@@ -719,7 +756,10 @@ export default function LibraryAdmin() {
                       type="text"
                       placeholder="Search by name, mobile, seat or Reg ID..."
                       value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
+                      onChange={(e) => {
+                        setSearchQuery(e.target.value);
+                        setStudentPage(1);
+                      }}
                     />
                   </div>
 
@@ -729,7 +769,10 @@ export default function LibraryAdmin() {
                         key={pill.id}
                         type="button"
                         className={`lms-filter-pill ${statusFilter === pill.id ? 'active' : ''}`}
-                        onClick={() => setStatusFilter(pill.id)}
+                        onClick={() => {
+                          setStatusFilter(pill.id);
+                          setStudentPage(1);
+                        }}
                       >
                         {pill.label}
                       </button>
@@ -750,14 +793,14 @@ export default function LibraryAdmin() {
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredStudents.length === 0 ? (
+                      {paginatedStudents.length === 0 ? (
                         <tr>
                           <td colSpan="6" style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>
                             No matching student records found.
                           </td>
                         </tr>
                       ) : (
-                        filteredStudents.map((st) => {
+                        paginatedStudents.map((st) => {
                           const meta = STATUS_META[st.computedStatus] || STATUS_META.active;
                           const kycCount = [
                             st.studentPhoto,
@@ -995,6 +1038,18 @@ export default function LibraryAdmin() {
                     </tbody>
                   </table>
                 </div>
+
+                <PaginationBar
+                  currentPage={safeStudentPage}
+                  totalItems={filteredStudents.length}
+                  pageSize={studentPageSize}
+                  onPageChange={handleStudentPageChange}
+                  onPageSizeChange={(nextSize) => {
+                    setStudentPageSize(nextSize);
+                    setStudentPage(1);
+                  }}
+                  itemLabel="students"
+                />
               </div>
             )}
 
@@ -1157,7 +1212,7 @@ export default function LibraryAdmin() {
             {/* ── TAB 3: AUTO-REMINDERS ── */}
             {activeTab === 'reminders' && (
               <div className="lms-settings-grid">
-                <div className="lms-card">
+                <div className="lms-card" ref={reminderListTopRef}>
                   <div className="lms-card-header">
                     <div>
                       <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 20 }}>
@@ -1190,8 +1245,9 @@ export default function LibraryAdmin() {
                       Great! No memberships are expiring in the next {settings.reminderDaysBefore} days.
                     </p>
                   ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                      {reminderQueue.map((st) => (
+                    <>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                        {paginatedReminders.map((st) => (
                         <div
                           key={st.id}
                           style={{
@@ -1272,7 +1328,15 @@ export default function LibraryAdmin() {
                           </div>
                         </div>
                       ))}
-                    </div>
+                      </div>
+                      <PaginationBar
+                        currentPage={safeReminderPage}
+                        totalItems={reminderQueue.length}
+                        pageSize={REMINDER_PAGE_SIZE}
+                        onPageChange={handleReminderPageChange}
+                        itemLabel="reminders"
+                      />
+                    </>
                   )}
                 </div>
 
