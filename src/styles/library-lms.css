@@ -1766,3 +1766,21 @@
     align-items: flex-start;
   }
 }
+
+
+/* ── Full-Width Hostel KYC 4-Column Desktop Grid ───────────────────────────── */
+.hms-portal-card {
+  width: 100%;
+}
+
+@media screen and (min-width: 1024px) {
+  .hms-portal-card .lms-kyc-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media screen and (max-width: 1023px) and (min-width: 561px) {
+  .hms-portal-card .lms-kyc-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

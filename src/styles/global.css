@@ -715,13 +715,19 @@ footer.site-footer {
   border-radius: 20px;
 }
 
-/* ── Full-Width Library Theme Layout ───────────────────────────── */
+/* ── Full-Width Library & Hostel Theme Layout ──────────────────── */
 body.theme-library nav,
 body.theme-library .stats-bar,
 body.theme-library .section,
 body.theme-library .modern-hero,
 body.theme-library .cta-banner,
-body.theme-library footer {
+body.theme-library footer,
+body.theme-hostel nav,
+body.theme-hostel .stats-bar,
+body.theme-hostel .section,
+body.theme-hostel .modern-hero,
+body.theme-hostel .cta-banner,
+body.theme-hostel footer {
   padding-left: 24px;
   padding-right: 24px;
 }
@@ -734,7 +740,13 @@ body.theme-library .testimonials-grid,
 body.theme-library .contact-wrap,
 body.theme-library .lib-timing-wrap,
 body.theme-library .lib-tip-banner,
-body.theme-library .lib-faq-list {
+body.theme-library .lib-faq-list,
+body.theme-hostel .grid-2,
+body.theme-hostel .services-grid,
+body.theme-hostel .testimonials-grid,
+body.theme-hostel .contact-wrap,
+body.theme-hostel .hostel-faq-list,
+body.theme-hostel .hostel-admission-stack {
   max-width: 100%;
   width: 100%;
 }
@@ -744,10 +756,37 @@ body.theme-library .contact-wrap {
   gap: 32px;
 }
 
-body.theme-library .lib-faq-list {
+body.theme-library .lib-faq-list,
+body.theme-hostel .hostel-faq-list {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
+}
+
+.hostel-admission-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+}
+
+.hostel-contact-top {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 22px 24px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+  box-shadow: var(--shadow-sm);
+}
+
+.hostel-contact-items-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
 }
 
 @media (max-width: 900px) {
@@ -756,12 +795,20 @@ body.theme-library .lib-faq-list {
   body.theme-library .section,
   body.theme-library .modern-hero,
   body.theme-library .cta-banner,
-  body.theme-library footer {
+  body.theme-library footer,
+  body.theme-hostel nav,
+  body.theme-hostel .stats-bar,
+  body.theme-hostel .section,
+  body.theme-hostel .modern-hero,
+  body.theme-hostel .cta-banner,
+  body.theme-hostel footer {
     padding-left: 16px;
     padding-right: 16px;
   }
   body.theme-library .contact-wrap,
-  body.theme-library .lib-faq-list {
+  body.theme-library .lib-faq-list,
+  body.theme-hostel .hostel-faq-list,
+  .hostel-contact-top {
     grid-template-columns: 1fr;
   }
 }

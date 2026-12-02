@@ -178,7 +178,7 @@ export default function Hostel() {
           <h2>Choose Your Room</h2>
           <p>Both room types are fully furnished with all basic amenities.</p>
         </div>
-        <div className="grid-2" style={{ maxWidth: 820 }}>
+        <div className="grid-2">
           {/* Single */}
           <div style={{ background: 'var(--white)', border: '2px solid var(--hostel-color)', borderRadius: 'var(--radius)', overflow: 'hidden' }}>
             <div style={{ background: 'var(--hostel-color)', padding: '20px 24px', color: 'white' }}>
@@ -257,7 +257,7 @@ export default function Hostel() {
           <h2>Perfect Location pe</h2>
           <p>Ek student ko jo chahiye — sab kuch doorstep pe.</p>
         </div>
-        <div className="grid-2" style={{ maxWidth: 860, alignItems: 'start' }}>
+        <div className="grid-2" style={{ alignItems: 'start' }}>
 
           {/* ── Map card ── */}
           <div>
@@ -336,7 +336,7 @@ export default function Hostel() {
           <h2>Safe and Disciplined Environment</h2>
           <p>Simple rules that make the hostel safe and comfortable for everyone.</p>
         </div>
-        <div className="grid-2" style={{ maxWidth: 800, gap: 14 }}>
+        <div className="grid-2" style={{ gap: 14 }}>
           {RULES.map(([icon, h, p]) => (
             <div key={h} style={{ display: 'flex', gap: 12, padding: '14px 16px', background: 'var(--white)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', alignItems: 'flex-start' }}>
               <span style={{ fontSize: 18, flexShrink: 0 }}>{icon}</span>
@@ -366,7 +366,7 @@ export default function Hostel() {
           <span className="section-tag">Frequently Asked Questions</span>
           <h2>FAQs</h2>
         </div>
-        <div style={{ maxWidth: 800, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+        <div className="hostel-faq-list">
           <div style={{ background: 'white', padding: '20px', borderRadius: '10px', border: '1px solid var(--border)' }}>
             <h3 style={{ marginBottom: '10px', fontSize: '1.1rem' }}>What are the hostel fees in Ghaziabad?</h3>
             <p style={{ color: 'var(--text-muted)' }}>Vidya Boys Hostel offers highly affordable fees, which includes daily 3-time healthy home-style food, WiFi, and room cleaning.</p>
@@ -387,40 +387,49 @@ export default function Hostel() {
         <div className="section-header">
           <span className="section-tag">Smart Hostel Portal</span>
           <h2>Book Your Bed &amp; Online Admission</h2>
-          <p>Limited rooms available. Select your bed, pay rent, raise complaints, or visit us anytime.</p>
+          <p>Limited rooms available. Visit or call us anytime, or complete your online bed booking in full screen below.</p>
         </div>
-        <div className="contact-wrap">
-          <div className="contact-info">
-            <h3>Visit or Call</h3>
-            <p>Come visit the hostel in person — we&apos;d love to show you around. Or book your bed online in 60 seconds.</p>
-            {CONTACT_ITEMS.map(([icon, main, sub]) => (
-              <div key={main} className="contact-item">
-                <div className="contact-item-icon">{icon}</div>
-                <div className="contact-item-text">{main}<span>{sub}</span></div>
+        <div className="hostel-admission-stack">
+          <div className="hostel-contact-top">
+            <div>
+              <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 20, color: 'var(--text-dark)', marginBottom: 6 }}>
+                Visit or Call Warden Desk
+              </h3>
+              <p style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.6 }}>
+                Come visit Vidya Boys Hostel in person or book your bed online below in 60 seconds.
+              </p>
+              <div className="hostel-contact-items-row">
+                {CONTACT_ITEMS.map(([icon, main, sub]) => (
+                  <div key={main} className="contact-item" style={{ marginBottom: 0 }}>
+                    <div className="contact-item-icon">{icon}</div>
+                    <div className="contact-item-text">{main}<span>{sub}</span></div>
+                  </div>
+                ))}
               </div>
-            ))}
-            <div style={{ background: 'var(--hostel-bg)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '14px 16px', marginTop: 10 }}>
-              <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--hostel-dark)' }}>📋 Documents Needed at Admission</p>
-              <ul style={{ listStyle: 'none', marginTop: 8 }}>
-                {DOCS.map((d) => <li key={d} style={{ fontSize: 12, color: 'var(--text-muted)', padding: '3px 0' }}>• {d}</li>)}
-              </ul>
             </div>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
-              <Link to="/hostel-register" className="lms-btn lms-btn-outline lms-btn-sm">
-                Full Hostel Portal ↗
-              </Link>
-              <a href="https://admin.vidyagroups.in/?module=hostel" className="lms-btn lms-btn-outline lms-btn-sm">
-                <ShieldCheck size={14} /> Warden Dashboard
-              </a>
-            </div>
-            <div style={{ marginTop: 14, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>Popular Searches:</span>
-              <Link to="/hostel-near-abes-college" style={{ fontSize: 12, fontWeight: 600, color: 'var(--hostel-color)', textDecoration: 'underline' }}>Hostel near ABES College</Link>
-              <Link to="/hostel-in-crossing-republik" style={{ fontSize: 12, fontWeight: 600, color: 'var(--hostel-color)', textDecoration: 'underline' }}>Hostel in Crossing Republik</Link>
-              <Link to="/library" style={{ fontSize: 12, fontWeight: 600, color: 'var(--hostel-color)', textDecoration: 'underline' }}>24×7 Study Library</Link>
+
+            <div>
+              <div style={{ background: 'var(--hostel-bg)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '14px 16px' }}>
+                <p style={{ fontSize: 13, fontWeight: 700, color: 'var(--hostel-dark)' }}>📋 Documents Needed at Admission</p>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px', marginTop: 8 }}>
+                  {DOCS.map((d) => <span key={d} style={{ fontSize: 12, color: 'var(--text-muted)' }}>• {d}</span>)}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 12, alignItems: 'center' }}>
+                <Link to="/hostel-register" className="lms-btn lms-btn-outline lms-btn-sm">
+                  Full Hostel Portal ↗
+                </Link>
+                <a href="https://admin.vidyagroups.in/?module=hostel" className="lms-btn lms-btn-outline lms-btn-sm">
+                  <ShieldCheck size={14} /> Warden Dashboard
+                </a>
+                <Link to="/hostel-near-abes-college" style={{ fontSize: 12, fontWeight: 600, color: 'var(--hostel-color)', textDecoration: 'underline' }}>Hostel near ABES</Link>
+                <Link to="/hostel-in-crossing-republik" style={{ fontSize: 12, fontWeight: 600, color: 'var(--hostel-color)', textDecoration: 'underline' }}>Crossing Republik</Link>
+                <Link to="/library" style={{ fontSize: 12, fontWeight: 600, color: 'var(--hostel-color)', textDecoration: 'underline' }}>24×7 Study Library</Link>
+              </div>
             </div>
           </div>
-          <HostelRegistrationForm compact />
+
+          <HostelRegistrationForm />
         </div>
       </section>
 
