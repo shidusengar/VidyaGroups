@@ -107,7 +107,7 @@ export default function Home() {
         </div>
         <div className="biz-grid">
           {BIZ_CARDS.map((card) => (
-            <BusinessCard key={card.id} {...card} onClick={() => go(card.id)} />
+            <BusinessCard key={card.id} to={card.id} {...card} onClick={() => go(card.id)} />
           ))}
         </div>
       </section>

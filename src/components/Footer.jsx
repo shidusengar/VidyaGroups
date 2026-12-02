@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import VidyaLogo from './Logo';
 
 const FOOTER_BRANDS = [
@@ -9,26 +9,39 @@ const FOOTER_BRANDS = [
 ];
 
 const BIZ_LINKS = [
-  { id: '/solar',   label: 'Solar Services' },
-  { id: '/hostel',  label: 'Boys Hostel'    },
-  { id: '/mess',    label: 'Vidya Mess'      },
-  { id: '/library', label: 'Library'         },
+  { to: '/solar',            label: 'Solar Services'      },
+  { to: '/hostel',           label: 'Boys Hostel'         },
+  { to: '/mess',             label: 'Vidya Mess'          },
+  { to: '/library',          label: 'Vidya Library'       },
+  { to: '/library-register', label: 'Online Registration' },
+  { to: '/contact',          label: 'Contact Us'          },
 ];
 
 const SOLAR_LINKS = [
-  'Residential Solar',
-  'Commercial Solar',
-  'AMC / Maintenance',
-  'Subsidy Help',
+  { to: '/solar',                           label: 'PM Surya Ghar Subsidy'  },
+  { to: '/solar-company-in-ghaziabad',      label: 'Solar in Ghaziabad'     },
+  { to: '/solar-company-in-noida',          label: 'Solar in Noida'         },
+  { to: '/solar-company-in-greater-noida',  label: 'Solar in Greater Noida' },
+  { to: '/solar-company-in-hapur',          label: 'Solar in Hapur'         },
+  { to: '/solar-company-in-meerut',         label: 'Solar in Meerut'        },
 ];
 
-export default function Footer() {
-  const navigate = useNavigate();
-  const go = (page) => {
-    navigate(page);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+const AREA_LINKS = [
+  { to: '/hostel-near-abes-college',        label: 'Hostel near ABES College'     },
+  { to: '/hostel-in-crossing-republik',     label: 'Hostel in Crossing Republik'  },
+  { to: '/library-in-indirapuram',          label: 'Library in Indirapuram'       },
+  { to: '/library-in-kaushambi',            label: 'Library in Kaushambi'         },
+  { to: '/tiffin-service-in-indirapuram',   label: 'Tiffin in Indirapuram'        },
+  { to: '/tiffin-service-in-kaushambi',     label: 'Tiffin in Kaushambi'          },
+];
 
+const scrollTop = () => {
+  if (typeof window !== 'undefined') {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+};
+
+export default function Footer() {
   return (
     <footer>
       <div className="footer-grid">
@@ -36,12 +49,10 @@ export default function Footer() {
         {/* ── Brand ── */}
         <div className="footer-brand">
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 16 }}>
-            {/* Larger badge for footer */}
             <VidyaLogo size={72} variant="circle" />
 
             <div>
               <h3 style={{ margin: 0, lineHeight: 1.2 }}>Vidya Groups</h3>
-              {/* Gold tagline — matches JPEG's "Growth, Service & Light" in gold */}
               <span style={{
                 fontSize: 11,
                 color: 'var(--gold)',
@@ -77,7 +88,9 @@ export default function Footer() {
           <h4>Our Businesses</h4>
           <ul>
             {BIZ_LINKS.map((l) => (
-              <li key={l.id}><a onClick={() => go(l.id)}>{l.label}</a></li>
+              <li key={l.to}>
+                <Link to={l.to} onClick={scrollTop}>{l.label}</Link>
+              </li>
             ))}
           </ul>
         </div>
@@ -87,7 +100,9 @@ export default function Footer() {
           <h4>Solar Services</h4>
           <ul>
             {SOLAR_LINKS.map((l) => (
-              <li key={l}><a onClick={() => go('/solar')}>{l}</a></li>
+              <li key={l.to}>
+                <Link to={l.to} onClick={scrollTop}>{l.label}</Link>
+              </li>
             ))}
           </ul>
         </div>
@@ -97,11 +112,22 @@ export default function Footer() {
           <h4>Contact</h4>
           <ul>
             <li><a href="tel:+919999993069">+91 99999 93069</a></li>
-            <li><a href="https://wa.me/919999993069">WhatsApp</a></li>
+            <li><a href="https://wa.me/919999993069">WhatsApp (Hostel / Solar)</a></li>
+            <li><a href="https://wa.me/919999893075">WhatsApp (Vidya Library)</a></li>
             <li><a href="mailto:info@vidyagroups.in">info@vidyagroups.in</a></li>
           </ul>
         </div>
 
+      </div>
+
+      {/* ── Crawl-friendly Service Areas Row ── */}
+      <div className="footer-areas">
+        <span className="footer-areas-label">Popular Locations:</span>
+        {AREA_LINKS.map((area) => (
+          <Link key={area.to} to={area.to} onClick={scrollTop}>
+            {area.label}
+          </Link>
+        ))}
       </div>
 
       <div className="footer-bottom">

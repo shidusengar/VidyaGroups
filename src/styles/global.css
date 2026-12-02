@@ -305,6 +305,10 @@ footer { background:var(--theme-dark); color:rgba(255,255,255,.72); padding:48px
 .footer-col li  { margin-bottom:8px; }
 .footer-col a   { color:rgba(255,255,255,.62); font-size:13px; text-decoration:none; transition:color .2s; cursor:pointer; }
 .footer-col a:hover { color:var(--theme-light); }
+.footer-areas { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding:14px 0 18px; border-top:1px solid rgba(255,255,255,.08); font-size:12px; }
+.footer-areas-label { color:rgba(255,255,255,.45); font-weight:600; text-transform:uppercase; letter-spacing:.05em; font-size:11px; }
+.footer-areas a { color:rgba(255,255,255,.65); text-decoration:none; transition:color .2s; }
+.footer-areas a:hover { color:var(--theme-light); text-decoration:underline; }
 .footer-bottom { border-top:1px solid rgba(255,255,255,.1); padding-top:20px; display:flex; justify-content:space-between; align-items:center; font-size:12px; }
 
 /* ── Responsive Grid Utilities ─────────────────────────────────── */

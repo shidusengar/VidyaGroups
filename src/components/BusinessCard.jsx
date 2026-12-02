@@ -1,18 +1,10 @@
+import { Link } from 'react-router-dom';
+
 /**
  * BusinessCard — clickable card on the Home page grid.
- *
- * Props:
- *  icon      {string} – emoji icon
- *  logoClass {string} – biz-logo variant class (e.g. "logo-solar")
- *  name      {string} – business name
- *  sub       {string} – sub-label below name
- *  accent    {string} – CSS color variable for left border
- *  desc      {string} – body text
- *  linkLabel {string} – CTA text
- *  linkColor {string} – CSS color for CTA text
- *  onClick   {fn}     – navigation handler
  */
 export default function BusinessCard({
+  to,
   icon,
   logoClass,
   name,
@@ -39,9 +31,25 @@ export default function BusinessCard({
         </div>
       </div>
       <p>{desc}</p>
-      <span className="biz-card-link" style={{ color: linkColor }}>
-        {linkLabel}
-      </span>
+      {to ? (
+        <Link
+          to={to}
+          className="biz-card-link"
+          style={{ color: linkColor, textDecoration: 'none' }}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (typeof window !== 'undefined') {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+          }}
+        >
+          {linkLabel}
+        </Link>
+      ) : (
+        <span className="biz-card-link" style={{ color: linkColor }}>
+          {linkLabel}
+        </span>
+      )}
     </div>
   );
 }
