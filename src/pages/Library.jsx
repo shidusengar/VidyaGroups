@@ -69,25 +69,40 @@ export default function Library() {
     <div>
       <Helmet bodyAttributes={{ class: 'theme-library' }}>
         <title>UPSC/SSC Study Library near ABES & Crossings Republik | Vidya Library</title>
-        <meta name="description" content="Peaceful 24x7 study library near ABES College, Om Vihar and Crossings Republik. Best reading room for UPSC, SSC, and college students with free WiFi & AC." />
+        <meta name="description" content="Peaceful 24x7 AC study library near ABES College, Om Vihar & Crossing Republik, Ghaziabad. 80+ seats, Fiber WiFi, 6 Hr/10 Hr/12 Hr/24 Hr shifts with up to ₹200 online coupon." />
         <link rel="canonical" href="https://www.vidyagroups.in/library" />
-        <meta property="og:title" content="Vidya Library | Peaceful Study Room in Ghaziabad" />
-        <meta property="og:description" content="Peaceful 24x7 study library near ABES College, Om Vihar and Crossings Republik." />
+        <meta property="og:title" content="Vidya Library | 24x7 AC Study Room near ABES College, Ghaziabad" />
+        <meta property="og:description" content="Peaceful 24x7 AC study library near ABES College, Om Vihar & Crossing Republik with 80+ seats & instant online registration pass." />
+        <meta property="og:url" content="https://www.vidyagroups.in/library" />
+        <meta property="og:image" content="https://www.vidyagroups.in/favicon-192.png" />
         <script type="application/ld+json">
           {`{
             "@context": "https://schema.org",
             "@type": "Library",
             "name": "Vidya Library",
-            "description": "Peaceful 24x7 study library near ABES College, Om Vihar and Crossings Republik.",
+            "url": "https://www.vidyagroups.in/library",
+            "image": "https://www.vidyagroups.in/logo.png",
+            "description": "Peaceful 24x7 AC study library near ABES College, Om Vihar and Crossings Republik.",
             "telephone": "+919999893075",
-            "priceRange": "₹",
+            "priceRange": "₹499–₹1399",
             "address": {
               "@type": "PostalAddress",
               "streetAddress": "Om Vihar Colony, Near ABES College",
               "addressLocality": "Ghaziabad",
               "addressRegion": "UP",
+              "postalCode": "201009",
               "addressCountry": "IN"
             }
+          }`}
+        </script>
+        <script type="application/ld+json">
+          {`{
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://www.vidyagroups.in/" },
+              { "@type": "ListItem", "position": 2, "name": "Vidya Library", "item": "https://www.vidyagroups.in/library" }
+            ]
           }`}
         </script>
         <script type="application/ld+json">
@@ -425,6 +440,12 @@ export default function Library() {
               <a href="https://admin.vidyagroups.in" className="lms-btn lms-btn-outline lms-btn-sm">
                 <ShieldCheck size={14} /> Owner Dashboard
               </a>
+            </div>
+            <div style={{ marginTop: 14, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>Serving Students From:</span>
+              <Link to="/library-in-indirapuram" style={{ fontSize: 12, fontWeight: 600, color: 'var(--library-dark)', textDecoration: 'underline' }}>Indirapuram</Link>
+              <Link to="/library-in-kaushambi" style={{ fontSize: 12, fontWeight: 600, color: 'var(--library-dark)', textDecoration: 'underline' }}>Kaushambi</Link>
+              <Link to="/hostel-near-abes-college" style={{ fontSize: 12, fontWeight: 600, color: 'var(--library-dark)', textDecoration: 'underline' }}>ABES College</Link>
             </div>
           </div>
           <LibraryRegistrationForm

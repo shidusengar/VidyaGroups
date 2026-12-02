@@ -1,5 +1,6 @@
 import { Sunrise, Sun, Moon, CheckCircle, Phone, MessageCircle, MapPin, Utensils, ChefHat, Sparkles, Salad, Wallet, CalendarDays, Home, GraduationCap } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
+import { Link } from 'react-router-dom';
 import StatsBar        from '../components/StatsBar';
 import TestimonialCard from '../components/TestimonialCard';
 import ContactForm     from '../components/ContactForm';
@@ -68,11 +69,15 @@ export default function Mess() {
         <link rel="canonical" href="https://www.vidyagroups.in/mess" />
         <meta property="og:title" content="Homely Food Tiffin Service | Vidya Mess Ghaziabad" />
         <meta property="og:description" content="Pure veg, hygienic tiffin and mess service near ABES College, Om Vihar and Crossings Republik, Ghaziabad." />
+        <meta property="og:url" content="https://www.vidyagroups.in/mess" />
+        <meta property="og:image" content="https://www.vidyagroups.in/favicon-192.png" />
         <script type="application/ld+json">
           {`{
             "@context": "https://schema.org",
             "@type": "FoodEstablishment",
             "name": "Vidya Mess",
+            "url": "https://www.vidyagroups.in/mess",
+            "image": "https://www.vidyagroups.in/logo.png",
             "description": "Pure veg tiffin & mess service near ABES College, Ghaziabad.",
             "servesCuisine": "Indian",
             "telephone": "+918178453197",
@@ -84,6 +89,16 @@ export default function Mess() {
               "addressRegion": "UP",
               "addressCountry": "IN"
             }
+          }`}
+        </script>
+        <script type="application/ld+json">
+          {`{
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://www.vidyagroups.in/" },
+              { "@type": "ListItem", "position": 2, "name": "Vidya Mess", "item": "https://www.vidyagroups.in/mess" }
+            ]
           }`}
         </script>
         <script type="application/ld+json">
@@ -333,6 +348,12 @@ export default function Mess() {
                   <li key={t} style={{ fontSize: 12, color: 'var(--text-muted)', padding: '3px 0' }}>{em} {t}</li>
                 ))}
               </ul>
+            </div>
+            <div style={{ marginTop: 14, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>Tiffin Areas:</span>
+              <Link to="/tiffin-service-in-indirapuram" style={{ fontSize: 12, fontWeight: 600, color: 'var(--mess-color)', textDecoration: 'underline' }}>Tiffin in Indirapuram</Link>
+              <Link to="/tiffin-service-in-kaushambi" style={{ fontSize: 12, fontWeight: 600, color: 'var(--mess-color)', textDecoration: 'underline' }}>Tiffin in Kaushambi</Link>
+              <Link to="/hostel" style={{ fontSize: 12, fontWeight: 600, color: 'var(--mess-color)', textDecoration: 'underline' }}>Boys Hostel + Mess</Link>
             </div>
           </div>
           <ContactForm

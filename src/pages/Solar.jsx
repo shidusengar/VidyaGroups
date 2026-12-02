@@ -1,5 +1,6 @@
 import { Sun, Zap, Banknote, Wrench, Home as HomeIcon, Factory, Hospital, Phone, MessageCircle, MapPin, Building2, BatteryCharging, FileText, GraduationCap, Mail } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
+import { Link } from 'react-router-dom';
 import SolarCalculator from '../components/SolarCalculator';
 import ContactForm     from '../components/ContactForm';
 
@@ -66,20 +67,34 @@ export default function Solar() {
         <link rel="canonical" href="https://www.vidyagroups.in/solar" />
         <meta property="og:title" content="Vidya Solar | Top Solar Rooftop Installation in Ghaziabad" />
         <meta property="og:description" content="Expert solar panel installation in Ghaziabad. Residential, Commercial, Net Metering, and PM Surya Ghar Subsidy." />
+        <meta property="og:url" content="https://www.vidyagroups.in/solar" />
+        <meta property="og:image" content="https://www.vidyagroups.in/favicon-192.png" />
         <script type="application/ld+json">
           {`{
             "@context": "https://schema.org",
             "@type": "HomeAndConstructionBusiness",
             "name": "Vidya Solar",
+            "url": "https://www.vidyagroups.in/solar",
+            "image": "https://www.vidyagroups.in/logo.png",
             "description": "Expert solar panel installation in Ghaziabad. PM Surya Ghar Subsidy Assistance.",
             "telephone": "+918178453197",
-            "areaServed": "Ghaziabad, NCR",
+            "areaServed": "Ghaziabad, Noida, Greater Noida, Hapur, Meerut, NCR",
             "address": {
               "@type": "PostalAddress",
               "addressLocality": "Ghaziabad",
               "addressRegion": "UP",
               "addressCountry": "IN"
             }
+          }`}
+        </script>
+        <script type="application/ld+json">
+          {`{
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://www.vidyagroups.in/" },
+              { "@type": "ListItem", "position": 2, "name": "Vidya Solar", "item": "https://www.vidyagroups.in/solar" }
+            ]
           }`}
         </script>
         <script type="application/ld+json">
@@ -274,6 +289,14 @@ export default function Solar() {
                 <div className="contact-item-text">{main}<span>{sub}</span></div>
               </div>
             ))}
+            <div style={{ marginTop: 14, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>Cities We Serve:</span>
+              <Link to="/solar-company-in-ghaziabad" style={{ fontSize: 12, fontWeight: 600, color: 'var(--solar-dark)', textDecoration: 'underline' }}>Ghaziabad</Link>
+              <Link to="/solar-company-in-noida" style={{ fontSize: 12, fontWeight: 600, color: 'var(--solar-dark)', textDecoration: 'underline' }}>Noida</Link>
+              <Link to="/solar-company-in-greater-noida" style={{ fontSize: 12, fontWeight: 600, color: 'var(--solar-dark)', textDecoration: 'underline' }}>Greater Noida</Link>
+              <Link to="/solar-company-in-hapur" style={{ fontSize: 12, fontWeight: 600, color: 'var(--solar-dark)', textDecoration: 'underline' }}>Hapur</Link>
+              <Link to="/solar-company-in-meerut" style={{ fontSize: 12, fontWeight: 600, color: 'var(--solar-dark)', textDecoration: 'underline' }}>Meerut</Link>
+            </div>
           </div>
           <ContactForm
             fields={CONTACT_FIELDS}

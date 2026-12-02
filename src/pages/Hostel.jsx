@@ -1,5 +1,6 @@
 import { Wifi, Droplet, ShieldCheck, Utensils, BookOpen, Shirt, Bath, GraduationCap, Moon, ShoppingCart, Hospital, Clock, CigaretteOff, VolumeX, Users, Sparkles, ClipboardCheck, Phone, MessageCircle, MapPin, Home as HomeIcon, Bed } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
+import { Link } from 'react-router-dom';
 import StatsBar        from '../components/StatsBar';
 import TestimonialCard from '../components/TestimonialCard';
 import ContactForm     from '../components/ContactForm';
@@ -81,14 +82,18 @@ export default function Hostel() {
         <link rel="canonical" href="https://www.vidyagroups.in/hostel" />
         <meta property="og:title" content="Best Boys Hostel near ABES College | Vidya Hostel" />
         <meta property="og:description" content="Clean, safe boys PG near ABES College, Om Vihar & Crossings Republik with home-cooked food." />
+        <meta property="og:url" content="https://www.vidyagroups.in/hostel" />
+        <meta property="og:image" content="https://www.vidyagroups.in/favicon-192.png" />
         <script type="application/ld+json">
           {`{
             "@context": "https://schema.org",
             "@type": "LodgingBusiness",
             "name": "Vidya Boys Hostel",
+            "url": "https://www.vidyagroups.in/hostel",
+            "image": "https://www.vidyagroups.in/logo.png",
             "description": "Safe boys PG near ABES College with food.",
             "telephone": "+918178453197",
-            "priceRange": "₹",
+            "priceRange": "₹₹",
             "address": {
               "@type": "PostalAddress",
               "streetAddress": "Om Vihar Colony, Near ABES College",
@@ -96,6 +101,16 @@ export default function Hostel() {
               "addressRegion": "UP",
               "addressCountry": "IN"
             }
+          }`}
+        </script>
+        <script type="application/ld+json">
+          {`{
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://www.vidyagroups.in/" },
+              { "@type": "ListItem", "position": 2, "name": "Boys Hostel", "item": "https://www.vidyagroups.in/hostel" }
+            ]
           }`}
         </script>
         <script type="application/ld+json">
@@ -385,6 +400,12 @@ export default function Hostel() {
               <ul style={{ listStyle: 'none', marginTop: 8 }}>
                 {DOCS.map((d) => <li key={d} style={{ fontSize: 12, color: 'var(--text-muted)', padding: '3px 0' }}>• {d}</li>)}
               </ul>
+            </div>
+            <div style={{ marginTop: 14, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>Popular Searches:</span>
+              <Link to="/hostel-near-abes-college" style={{ fontSize: 12, fontWeight: 600, color: 'var(--hostel-color)', textDecoration: 'underline' }}>Hostel near ABES College</Link>
+              <Link to="/hostel-in-crossing-republik" style={{ fontSize: 12, fontWeight: 600, color: 'var(--hostel-color)', textDecoration: 'underline' }}>Hostel in Crossing Republik</Link>
+              <Link to="/library" style={{ fontSize: 12, fontWeight: 600, color: 'var(--hostel-color)', textDecoration: 'underline' }}>24×7 Study Library</Link>
             </div>
           </div>
           <ContactForm

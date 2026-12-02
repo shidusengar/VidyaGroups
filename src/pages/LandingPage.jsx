@@ -236,6 +236,16 @@ export default function LandingPage({ service, location }) {
     })),
   });
 
+  const breadcrumbSchema = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.vidyagroups.in/' },
+      { '@type': 'ListItem', position: 2, name: data.badge, item: `https://www.vidyagroups.in/${service}` },
+      { '@type': 'ListItem', position: 3, name: title, item: canonicalUrl },
+    ],
+  });
+
   const siblingPages = ALL_LOCAL_PAGES.filter((p) => p.to !== pathname);
 
   return (
@@ -247,6 +257,7 @@ export default function LandingPage({ service, location }) {
 
         <script type="application/ld+json">{localBusinessSchema}</script>
         <script type="application/ld+json">{faqSchema}</script>
+        <script type="application/ld+json">{breadcrumbSchema}</script>
       </Helmet>
 
       {/* Hero */}

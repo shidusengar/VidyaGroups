@@ -1,10 +1,103 @@
 import { Sun, Home as HomeIcon, Utensils, BookOpen, Handshake, Banknote, PhoneCall, MessageCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
-import Hero            from '../components/Hero';
 import StatsBar        from '../components/StatsBar';
 import BusinessCard    from '../components/BusinessCard';
 import TestimonialCard from '../components/TestimonialCard';
+
+const HOME_FAQS = [
+  {
+    q: 'Where is Vidya Groups located in Ghaziabad?',
+    a: 'Vidya Boys Hostel, Vidya Mess, and Vidya Library are located in Om Vihar Colony, right near ABES Engineering College & Crossing Republik, Ghaziabad (NH-24). Vidya Solar Services covers Ghaziabad, Indirapuram, Kaushambi, Noida, Greater Noida, Hapur, and Meerut.',
+  },
+  {
+    q: 'What are the Vidya Library shift timings and monthly fees?',
+    a: 'Vidya Library is open 24×7 with AC, Fiber WiFi, 80+ seats, and power backup. Choose Morning (6 Hr ₹699, 10 Hr ₹899, 12 Hr ₹999), Night (12 Hr ₹699), or Full Day (24 Hr ₹1,399) — and unlock an instant ₹100–₹200 online registration coupon!',
+  },
+  {
+    q: 'Does Vidya Boys Hostel include pure veg mess food?',
+    a: 'Yes, hostel packages include 3 fresh pure vegetarian meals daily (Breakfast, Lunch, and Dinner) cooked at Vidya Mess, plus high-speed WiFi, RO water, and 24×7 security.',
+  },
+  {
+    q: 'How much government subsidy does Vidya Solar help with?',
+    a: 'Under PM Surya Ghar Muft Bijli Yojana, Vidya Solar handles end-to-end rooftop installation, DISCOM net metering, and subsidy processing up to ₹78,000 directly to your bank account.',
+  },
+];
+
+const HOME_SCHEMAS = [
+  JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: 'Vidya Groups',
+    alternateName: ['Vidya Library', 'Vidya Boys Hostel', 'Vidya Mess', 'Vidya Solar Services'],
+    url: 'https://www.vidyagroups.in/',
+    logo: 'https://www.vidyagroups.in/logo.png',
+    description:
+      'Vidya Groups Ghaziabad offers a 24x7 AC Study Library, Boys Hostel near ABES College, Pure Veg Mess & Tiffin Service, and PM Surya Ghar Rooftop Solar Installation across Ghaziabad & NCR.',
+    address: {
+      '@type': 'PostalAddress',
+      streetAddress: 'Om Vihar Colony, Near ABES Engineering College',
+      addressLocality: 'Ghaziabad',
+      addressRegion: 'UP',
+      postalCode: '201009',
+      addressCountry: 'IN',
+    },
+    areaServed: [
+      'Ghaziabad',
+      'Crossing Republik',
+      'Indirapuram',
+      'Kaushambi',
+      'Noida',
+      'Greater Noida',
+      'Hapur',
+      'Meerut',
+    ],
+    contactPoint: [
+      {
+        '@type': 'ContactPoint',
+        telephone: '+91-9999993069',
+        contactType: 'customer service',
+        areaServed: 'IN',
+        availableLanguage: ['en', 'hi'],
+      },
+      {
+        '@type': 'ContactPoint',
+        telephone: '+91-9999893075',
+        contactType: 'reservations',
+        areaServed: 'IN',
+        availableLanguage: ['en', 'hi'],
+      },
+    ],
+  }),
+  JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: 'Vidya Groups',
+    url: 'https://www.vidyagroups.in/',
+  }),
+  JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    name: 'Vidya Groups Main Services',
+    itemListElement: [
+      { '@type': 'SiteNavigationElement', position: 1, name: 'Vidya Library (24x7 AC Study Room)', url: 'https://www.vidyagroups.in/library' },
+      { '@type': 'SiteNavigationElement', position: 2, name: 'Library Online Seat Registration', url: 'https://www.vidyagroups.in/library-register' },
+      { '@type': 'SiteNavigationElement', position: 3, name: 'Vidya Boys Hostel near ABES College', url: 'https://www.vidyagroups.in/hostel' },
+      { '@type': 'SiteNavigationElement', position: 4, name: 'Vidya Mess & Tiffin Service', url: 'https://www.vidyagroups.in/mess' },
+      { '@type': 'SiteNavigationElement', position: 5, name: 'Vidya Solar Rooftop Services', url: 'https://www.vidyagroups.in/solar' },
+      { '@type': 'SiteNavigationElement', position: 6, name: 'Contact Vidya Groups Ghaziabad', url: 'https://www.vidyagroups.in/contact' },
+    ],
+  }),
+  JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: HOME_FAQS.map((item) => ({
+      '@type': 'Question',
+      name: item.q,
+      acceptedAnswer: { '@type': 'Answer', text: item.a },
+    })),
+  }),
+];
 
 const HOME_STATS = [
   { num: '500+', label: 'Happy Students'        },
@@ -69,11 +162,17 @@ export default function Home() {
   return (
     <div>
       <Helmet bodyAttributes={{ class: 'theme-home' }}>
-        <title>Vidya Groups | Hostel, Mess, Library & Solar in Ghaziabad</title>
-        <meta name="description" content="Vidya Groups offers top-rated boys PGs near colleges, homely tiffin services, peaceful study libraries, and expert solar panel installation in Ghaziabad/NCR." />
+        <title>Vidya Groups Ghaziabad | 24×7 Library, Boys Hostel, Mess &amp; Solar</title>
+        <meta name="description" content="Vidya Groups Ghaziabad offers a 24x7 AC Study Library (₹499–₹1399), Boys Hostel & PG near ABES College, Pure Veg Mess, and PM Surya Ghar Solar Rooftop Installation in Ghaziabad, Indirapuram & Noida." />
         <link rel="canonical" href="https://www.vidyagroups.in/" />
-        <meta property="og:title" content="Vidya Groups | Hostel, Mess, Library & Solar in Ghaziabad" />
-        <meta property="og:description" content="Top-rated boys PGs, homely tiffin services, peaceful libraries, and expert solar panel installation in Ghaziabad." />
+        <meta property="og:title" content="Vidya Groups Ghaziabad | Library, Hostel, Mess & Solar" />
+        <meta property="og:description" content="24x7 AC Study Library, Boys Hostel near ABES College, Homely Veg Mess & PM Surya Ghar Solar Services in Ghaziabad." />
+        <meta property="og:url" content="https://www.vidyagroups.in/" />
+        <meta property="og:image" content="https://www.vidyagroups.in/favicon-192.png" />
+        <meta name="twitter:card" content="summary_large_image" />
+        {HOME_SCHEMAS.map((schema, idx) => (
+          <script key={idx} type="application/ld+json">{schema}</script>
+        ))}
       </Helmet>
       {/* ── Hero ── */}
       <section className="modern-hero" style={{ backgroundImage: "url('https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1200&q=80')" }}>
@@ -138,6 +237,22 @@ export default function Home() {
         <div className="testimonials-grid">
           {TESTIMONIALS.map((t) => (
             <TestimonialCard key={t.name} {...t} />
+          ))}
+        </div>
+      </section>
+
+      {/* ── FAQs (Rich Results & Local Keywords) ── */}
+      <section className="section section-alt">
+        <div className="section-header">
+          <span className="section-tag">Frequently Asked Questions</span>
+          <h2>About Vidya Groups Ghaziabad</h2>
+        </div>
+        <div style={{ maxWidth: 820, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          {HOME_FAQS.map((item) => (
+            <div key={item.q} style={{ background: 'white', padding: '20px 22px', borderRadius: '12px', border: '1px solid var(--border)' }}>
+              <h3 style={{ marginBottom: '8px', fontSize: '1.05rem', color: 'var(--text-dark)' }}>{item.q}</h3>
+              <p style={{ color: 'var(--text-muted)', fontSize: '14px', lineHeight: 1.65 }}>{item.a}</p>
+            </div>
           ))}
         </div>
       </section>
