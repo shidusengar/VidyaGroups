@@ -187,7 +187,7 @@ export default function Library() {
       
       {/* ── Hero ── */}
       <section className="modern-hero" style={{ backgroundImage: "url('https://images.unsplash.com/photo-1568667256549-094345857637?ixlib=rb-4.0.3&auto=format&fit=crop&w=1200&q=80')" }}>
-        <div className="modern-hero-content glass-panel" style={{ maxWidth: '650px' }}>
+        <div className="modern-hero-content glass-panel" style={{ maxWidth: '780px' }}>
           <div className="hero-badge" style={{ marginBottom: 16 }}><BookOpen size={16} /> 24×7 AC Study Library · Near ABES College, Ghaziabad</div>
           
           <h1 style={{ fontFamily: "'Playfair Display',serif", fontSize: 'clamp(2rem,4.5vw,3.2rem)', fontWeight: 900, color: 'white', lineHeight: 1.12, marginBottom: 12 }}>
@@ -358,7 +358,7 @@ export default function Library() {
           <h2>We are Open 24×7</h2>
           <p>Visit anytime — morning, afternoon, night, or midnight. The library is always open.</p>
         </div>
-        <div style={{ maxWidth: 700, margin: '0 auto' }}>
+        <div className="lib-timing-wrap" style={{ margin: '0 auto' }}>
           <div className="lib-timing-card">
             <div style={{ marginBottom: 12 }}><Sun size={44} color='var(--library-color)' style={{marginRight: 8}}/><Moon size={44} color='var(--library-dark)' /></div>
             <h3 style={{ fontFamily: "'Playfair Display',serif", fontSize: 22, color: 'var(--library-dark)', marginBottom: 10 }}>
@@ -435,7 +435,7 @@ export default function Library() {
           <span className="section-tag">FAQs</span>
           <h2>Frequently Asked Questions (FAQs)</h2>
         </div>
-        <div style={{ maxWidth: 800, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+        <div className="lib-faq-list" style={{ margin: '0 auto' }}>
           <div style={{ background: 'white', padding: '20px', borderRadius: '10px', border: '1px solid var(--border)' }}>
             <h3 style={{ marginBottom: '10px', fontSize: '1.1rem' }}>What are Vidya Library timings and shift-wise fees?</h3>
             <p style={{ color: 'var(--text-muted)' }}>Vidya Library near ABES College is open 24x7. Standard monthly fees are Morning 6 Hr ₹699, Morning 10 Hr ₹899, Morning 12 Hr ₹999, Night 12 Hr ₹699, and Full Day 24 Hr ₹1,399 — with an instant ₹100–₹200 online booking coupon bringing plans down to ₹499, ₹699, ₹799, ₹499, and ₹1,199.</p>

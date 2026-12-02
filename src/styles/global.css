@@ -507,3 +507,54 @@ footer { background:var(--theme-dark); color:rgba(255,255,255,.72); padding:48px
   padding: 40px;
   border-radius: 20px;
 }
+
+/* ── Full-Width Library Theme Layout ───────────────────────────── */
+body.theme-library nav,
+body.theme-library .stats-bar,
+body.theme-library .section,
+body.theme-library .modern-hero,
+body.theme-library .cta-banner,
+body.theme-library footer {
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+body.theme-library .lib-plans-grid,
+body.theme-library .services-grid,
+body.theme-library .lib-who-grid,
+body.theme-library .lib-rules-grid,
+body.theme-library .testimonials-grid,
+body.theme-library .contact-wrap,
+body.theme-library .lib-timing-wrap,
+body.theme-library .lib-tip-banner,
+body.theme-library .lib-faq-list {
+  max-width: 100%;
+  width: 100%;
+}
+
+body.theme-library .contact-wrap {
+  grid-template-columns: minmax(280px, 0.72fr) 1.5fr;
+  gap: 32px;
+}
+
+body.theme-library .lib-faq-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+@media (max-width: 900px) {
+  body.theme-library nav,
+  body.theme-library .stats-bar,
+  body.theme-library .section,
+  body.theme-library .modern-hero,
+  body.theme-library .cta-banner,
+  body.theme-library footer {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  body.theme-library .contact-wrap,
+  body.theme-library .lib-faq-list {
+    grid-template-columns: 1fr;
+  }
+}

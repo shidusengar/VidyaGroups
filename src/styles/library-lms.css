@@ -262,12 +262,13 @@
 /* ── Admin Dashboard ──────────────────────────────────────────── */
 .lms-admin-shell {
   min-height: 75vh;
-  padding: 36px 5% 64px;
+  padding: 24px 24px 56px;
   background: var(--off-white);
 }
 
 .lms-admin-container {
-  max-width: 1240px;
+  max-width: 100%;
+  width: 100%;
   margin: 0 auto;
 }
 

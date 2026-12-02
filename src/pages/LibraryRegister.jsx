@@ -19,10 +19,10 @@ export default function LibraryRegister() {
         style={{
           background: 'linear-gradient(135deg, #7f1d1d 0%, #dc2626 100%)',
           color: 'white',
-          padding: '54px 5% 42px',
+          padding: '44px 24px 36px',
         }}
       >
-        <div style={{ maxWidth: 920, margin: '0 auto' }}>
+        <div style={{ width: '100%', maxWidth: '100%', margin: '0 auto' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
             <Link
               to="/library"
@@ -78,8 +78,8 @@ export default function LibraryRegister() {
         </div>
       </section>
 
-      <section className="section">
-        <div style={{ maxWidth: 920, margin: '0 auto' }}>
+      <section className="section" style={{ paddingTop: 32, paddingBottom: 56 }}>
+        <div style={{ width: '100%', maxWidth: '100%', margin: '0 auto' }}>
           <LibraryRegistrationForm />
         </div>
       </section>
