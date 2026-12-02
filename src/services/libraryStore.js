@@ -7,6 +7,8 @@ const LOCAL_EVENT_NAME = 'vidya-lms-change';
 
 export const LIBRARY_SHIFT_OPTIONS = [
   'Morning (12 Hr)',
+  'Morning (10 Hr)',
+  'Morning (6 Hr)',
   'Night (12 Hr)',
   'Full Day (24 Hr)',
 ];
@@ -23,16 +25,22 @@ export const ONLINE_COUPON_MARKUP = 200;
 const SHIFT_BASE_PRICES = {
   monthly: {
     'Night (12 Hr)': 499,
+    'Morning (6 Hr)': 499,
+    'Morning (10 Hr)': 699,
     'Morning (12 Hr)': 799,
     'Full Day (24 Hr)': 1199,
   },
   quarterly: {
     'Night (12 Hr)': 1349,
+    'Morning (6 Hr)': 1349,
+    'Morning (10 Hr)': 1899,
     'Morning (12 Hr)': 2199,
     'Full Day (24 Hr)': 2699,
   },
   halfyearly: {
     'Night (12 Hr)': 2599,
+    'Morning (6 Hr)': 2599,
+    'Morning (10 Hr)': 3599,
     'Morning (12 Hr)': 4199,
     'Full Day (24 Hr)': 4999,
   },

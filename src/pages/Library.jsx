@@ -177,8 +177,10 @@ export default function Library() {
               </div>
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-mid)', background: 'var(--off-white)', border: '1px solid var(--border)', borderRadius: 8, padding: '8px 10px', marginBottom: 16, textAlign: 'left', lineHeight: 1.6 }}>
-              <div>• <strong>Night (12 Hr):</strong> ₹699/mo</div>
+              <div>• <strong>Morning (6 Hr):</strong> ₹699/mo</div>
+              <div>• <strong>Morning (10 Hr):</strong> ₹899/mo</div>
               <div>• <strong>Morning (12 Hr):</strong> ₹999/mo</div>
+              <div>• <strong>Night (12 Hr):</strong> ₹699/mo</div>
               <div>• <strong>Full Day (24 Hr):</strong> ₹1,399/mo</div>
             </div>
             <ul style={{ listStyle: 'none', textAlign: 'left', marginBottom: 20 }}>

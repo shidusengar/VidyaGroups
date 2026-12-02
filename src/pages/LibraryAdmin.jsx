@@ -1607,6 +1607,25 @@ function SettingsTabPanel({ settings, onSaved, onExport }) {
     );
   };
 
+  const monthlyPlan = plans.find((p) => p.id === 'monthly') || plans[0];
+
+  const updateMonthlyShiftPrice = (shiftLabel, val) => {
+    const numVal = Math.max(0, Number(val) || 0);
+    setPlans((prev) =>
+      prev.map((p) =>
+        p.id === monthlyPlan?.id
+          ? {
+              ...p,
+              shiftPrices: {
+                ...(p.shiftPrices || {}),
+                [shiftLabel]: numVal,
+              },
+            }
+          : p
+      )
+    );
+  };
+
   const handleSaveAll = async (e) => {
     e.preventDefault();
     setSaving(true);
@@ -1873,6 +1892,50 @@ function SettingsTabPanel({ settings, onSaved, onExport }) {
                 />
               </div>
             ))}
+          </div>
+        </div>
+
+        <div style={{ marginBottom: 16 }}>
+          <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
+            Monthly Shift-Wise Actual Fees (₹) — Online form automatically adds +₹200 coupon buffer
+          </label>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
+            {LIBRARY_SHIFT_OPTIONS.map((shiftOpt) => {
+              const currentFee =
+                monthlyPlan?.shiftPrices && Number(monthlyPlan.shiftPrices[shiftOpt]) > 0
+                  ? monthlyPlan.shiftPrices[shiftOpt]
+                  : getShiftPlanPrice(monthlyPlan, shiftOpt, { isOnlineForm: false });
+              return (
+                <div
+                  key={shiftOpt}
+                  style={{
+                    background: 'var(--off-white)',
+                    border: '1px solid var(--border)',
+                    borderRadius: 8,
+                    padding: '8px 10px',
+                  }}
+                >
+                  <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-mid)', marginBottom: 4 }}>
+                    {shiftOpt}
+                  </div>
+                  <input
+                    type="number"
+                    min="1"
+                    value={currentFee}
+                    onChange={(e) => updateMonthlyShiftPrice(shiftOpt, e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '6px 8px',
+                      border: '1px solid var(--border)',
+                      borderRadius: 6,
+                      fontSize: 13,
+                      fontWeight: 700,
+                      background: 'var(--white)',
+                    }}
+                  />
+                </div>
+              );
+            })}
           </div>
         </div>
 
