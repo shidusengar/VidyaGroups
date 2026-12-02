@@ -82,7 +82,7 @@ export default function Library() {
             "name": "Vidya Library",
             "url": "https://www.vidyagroups.in/library",
             "image": "https://www.vidyagroups.in/logo.png",
-            "description": "Peaceful 24x7 AC study library near ABES College, Om Vihar and Crossings Republik.",
+            "description": "Peaceful 24x7 AC study library near ABES Engineering College, Om Vihar Colony and Crossing Republik, Ghaziabad for UPSC, SSC, NEET, GATE and B.Tech students.",
             "telephone": "+919999893075",
             "priceRange": "₹499–₹1399",
             "address": {
@@ -92,6 +92,52 @@ export default function Library() {
               "addressRegion": "UP",
               "postalCode": "201009",
               "addressCountry": "IN"
+            },
+            "hasOfferCatalog": {
+              "@type": "OfferCatalog",
+              "name": "Vidya Library 24x7 Study Shifts",
+              "itemListElement": [
+                {
+                  "@type": "Offer",
+                  "name": "Morning Shift (6 Hr)",
+                  "price": "499",
+                  "priceCurrency": "INR",
+                  "availability": "https://schema.org/InStock",
+                  "url": "https://www.vidyagroups.in/library"
+                },
+                {
+                  "@type": "Offer",
+                  "name": "Morning Shift (10 Hr)",
+                  "price": "699",
+                  "priceCurrency": "INR",
+                  "availability": "https://schema.org/InStock",
+                  "url": "https://www.vidyagroups.in/library"
+                },
+                {
+                  "@type": "Offer",
+                  "name": "Morning Shift (12 Hr)",
+                  "price": "799",
+                  "priceCurrency": "INR",
+                  "availability": "https://schema.org/InStock",
+                  "url": "https://www.vidyagroups.in/library"
+                },
+                {
+                  "@type": "Offer",
+                  "name": "Night Shift (12 Hr)",
+                  "price": "499",
+                  "priceCurrency": "INR",
+                  "availability": "https://schema.org/InStock",
+                  "url": "https://www.vidyagroups.in/library"
+                },
+                {
+                  "@type": "Offer",
+                  "name": "Full Day Shift (24 Hr)",
+                  "price": "1199",
+                  "priceCurrency": "INR",
+                  "availability": "https://schema.org/InStock",
+                  "url": "https://www.vidyagroups.in/library"
+                }
+              ]
             }
           }`}
         </script>
@@ -112,26 +158,26 @@ export default function Library() {
             "mainEntity": [
               {
                 "@type": "Question",
-                "name": "What are the library timings?",
+                "name": "What are Vidya Library timings and shift-wise fees?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Vidya Library is open 24x7. You can study in any shift, day or night."
+                  "text": "Vidya Library near ABES College is open 24x7. Standard monthly fees are Morning 6 Hr ₹699, Morning 10 Hr ₹899, Morning 12 Hr ₹999, Night 12 Hr ₹699, and Full Day 24 Hr ₹1,399 — with an instant ₹100–₹200 online booking coupon bringing plans down to ₹499, ₹699, ₹799, ₹499, and ₹1,199."
                 }
               },
               {
                 "@type": "Question",
-                "name": "Are AC and WiFi free?",
+                "name": "Are AC, high-speed WiFi, and power backup included?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes, fully air-conditioned rooms and high-speed fiber WiFi facility are free with membership."
+                  "text": "Yes, fully air-conditioned study hall, high-speed fiber WiFi, RO chilled drinking water, ergonomic cushioned chairs, and 24x7 power backup are included free with every membership."
                 }
               },
               {
                 "@type": "Question",
-                "name": "Is locker facility available?",
+                "name": "How far is Vidya Library from ABES College and are lockers available?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes, safe locker facility is available for regular members to keep their books (at an extra nominal charge)."
+                  "text": "Vidya Library is in Om Vihar Colony at a 2-minute walking distance from ABES Engineering College and right next to Crossing Republik, Ghaziabad. Separate safe book lockers are also available at nominal charges."
                 }
               }
             ]
@@ -142,13 +188,13 @@ export default function Library() {
       {/* ── Hero ── */}
       <section className="modern-hero" style={{ backgroundImage: "url('https://images.unsplash.com/photo-1568667256549-094345857637?ixlib=rb-4.0.3&auto=format&fit=crop&w=1200&q=80')" }}>
         <div className="modern-hero-content glass-panel" style={{ maxWidth: '650px' }}>
-          <div className="hero-badge" style={{ marginBottom: 16 }}><BookOpen size={16} /> A Peaceful & Perfect Study Environment</div>
+          <div className="hero-badge" style={{ marginBottom: 16 }}><BookOpen size={16} /> 24×7 AC Study Library · Near ABES College, Ghaziabad</div>
           
           <h1 style={{ fontFamily: "'Playfair Display',serif", fontSize: 'clamp(2rem,4.5vw,3.2rem)', fontWeight: 900, color: 'white', lineHeight: 1.12, marginBottom: 12 }}>
-            Focus on Your <em style={{ fontStyle: 'normal', color: 'var(--theme-accent)' }}>Success</em>
+            Best 24×7 <em style={{ fontStyle: 'normal', color: 'var(--theme-accent)' }}>Study Library</em> Near ABES College
           </h1>
           <p style={{ fontSize: 15, color: 'rgba(255,255,255,0.7)', lineHeight: 1.75, marginBottom: 28 }}>
-            Best reading room for UPSC, SSC, and college students. Fully air-conditioned, free WiFi, and open 24x7.
+            Quiet AC self-study reading hall in Om Vihar Colony, near ABES Engineering College & Crossing Republik — 80+ seats, Fiber WiFi, 6 Hr/10 Hr/12 Hr/24 Hr shifts for UPSC, SSC, NEET & B.Tech students.
           </p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 28 }}>
             {['✓ Pin Drop Silence','✓ Comfortable Seating','✓ High-Speed WiFi','✓ 24x7 Access'].map((b) => (
@@ -391,16 +437,16 @@ export default function Library() {
         </div>
         <div style={{ maxWidth: 800, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '20px' }}>
           <div style={{ background: 'white', padding: '20px', borderRadius: '10px', border: '1px solid var(--border)' }}>
-            <h3 style={{ marginBottom: '10px', fontSize: '1.1rem' }}>What are the library timings?</h3>
-            <p style={{ color: 'var(--text-muted)' }}>Vidya Library is open 24x7. You can study in any shift, day or night, without any disturbance.</p>
+            <h3 style={{ marginBottom: '10px', fontSize: '1.1rem' }}>What are Vidya Library timings and shift-wise fees?</h3>
+            <p style={{ color: 'var(--text-muted)' }}>Vidya Library near ABES College is open 24x7. Standard monthly fees are Morning 6 Hr ₹699, Morning 10 Hr ₹899, Morning 12 Hr ₹999, Night 12 Hr ₹699, and Full Day 24 Hr ₹1,399 — with an instant ₹100–₹200 online booking coupon bringing plans down to ₹499, ₹699, ₹799, ₹499, and ₹1,199.</p>
           </div>
           <div style={{ background: 'white', padding: '20px', borderRadius: '10px', border: '1px solid var(--border)' }}>
-            <h3 style={{ marginBottom: '10px', fontSize: '1.1rem' }}>Are AC and WiFi free?</h3>
-            <p style={{ color: 'var(--text-muted)' }}>Yes, our reading room is fully air-conditioned and high-speed fiber internet WiFi is free for all members.</p>
+            <h3 style={{ marginBottom: '10px', fontSize: '1.1rem' }}>Are AC, high-speed WiFi, and power backup included?</h3>
+            <p style={{ color: 'var(--text-muted)' }}>Yes, fully air-conditioned study hall, high-speed fiber WiFi, RO chilled drinking water, ergonomic cushioned chairs, and 24x7 power backup are included free with every membership.</p>
           </div>
           <div style={{ background: 'white', padding: '20px', borderRadius: '10px', border: '1px solid var(--border)' }}>
-            <h3 style={{ marginBottom: '10px', fontSize: '1.1rem' }}>Is locker facility available?</h3>
-            <p style={{ color: 'var(--text-muted)' }}>Yes, safe locker facility is available for regular members to keep their books safely.</p>
+            <h3 style={{ marginBottom: '10px', fontSize: '1.1rem' }}>How far is Vidya Library from ABES College and are lockers available?</h3>
+            <p style={{ color: 'var(--text-muted)' }}>Vidya Library is in Om Vihar Colony at a 2-minute walking distance from ABES Engineering College and right next to Crossing Republik, Ghaziabad. Separate safe book lockers are also available at nominal charges.</p>
           </div>
         </div>
       </section>

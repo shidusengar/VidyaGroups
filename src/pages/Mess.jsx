@@ -138,13 +138,13 @@ export default function Mess() {
       <section className="modern-hero" style={{ backgroundImage: "url('https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1200&q=80')" }}>
         <div className="modern-hero-bg" />
         <div className="modern-hero-content">
-          <div className="hero-badge" style={{ marginBottom: 16 }}><Utensils size={16} /> 100% Pure Vegetarian</div>
+          <div className="hero-badge" style={{ marginBottom: 16 }}><Utensils size={16} /> 100% Pure Veg Mess &amp; Tiffin · Near ABES &amp; Crossing Republik</div>
           
           <h1 style={{ fontFamily: "'Playfair Display',serif", fontSize: 'clamp(2rem,4.5vw,3.2rem)', fontWeight: 900, color: 'white', lineHeight: 1.12, marginBottom: 12 }}>
-            Delicious & <em style={{ fontStyle: 'normal', color: 'var(--theme-main)' }}>Healthy Meals</em>
+            Pure Veg Mess &amp; <em style={{ fontStyle: 'normal', color: 'var(--theme-main)' }}>Tiffin in Ghaziabad</em>
           </h1>
-          <p style={{ fontSize: 15, color: 'rgba(255,255,255,0.7)', lineHeight: 1.75, marginBottom: 28 }}>
-            Home-style taste away from home. Healthy, hygienic, and hot meals for students and working professionals.
+          <p style={{ fontSize: 15, color: 'rgba(255,255,255,0.78)', lineHeight: 1.75, marginBottom: 28 }}>
+            Hygienic home-cooked Breakfast, Lunch &amp; Dinner near ABES College, Om Vihar, Crossing Republik, Indirapuram &amp; Kaushambi — daily tiffin &amp; dining for students and working professionals.
           </p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 28 }}>
             {['✓ Daily Fresh Sabzi','✓ Special Weekend Items','✓ Clean Environment','✓ Dine-in & Tiffin'].map((b) => (

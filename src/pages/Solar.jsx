@@ -135,14 +135,14 @@ export default function Solar() {
       <section className="modern-hero" style={{ backgroundImage: "url('/assets/solar-company-hero.jpg')" }}>
         <div className="modern-hero-content">
           <div className="hero-badge" style={{ marginBottom: 16 }}>
-            <Sun size={16} /> Empowering Homes & Businesses
+            <Sun size={16} /> Rooftop Solar Company · Ghaziabad, Noida &amp; NCR
           </div>
           
           <h1 style={{ fontFamily: "'Playfair Display',serif", fontSize: 'clamp(2rem,4.5vw,3.2rem)', fontWeight: 900, color: 'white', lineHeight: 1.12, marginBottom: 12 }}>
-            Switch to <em style={{ fontStyle: 'normal', color: 'var(--theme-accent)' }}>Solar Energy</em>
+            Rooftop Solar <em style={{ fontStyle: 'normal', color: 'var(--theme-accent)' }}>With ₹78,000 Subsidy</em>
           </h1>
-          <p style={{ fontSize: 15, color: 'rgba(255,255,255,0.7)', lineHeight: 1.75, marginBottom: 28 }}>
-            Premium On-Grid, Off-Grid, and Hybrid solar solutions in Ghaziabad. Maximize your savings with net metering and PM Surya Ghar subsidies.
+          <p style={{ fontSize: 15, color: 'rgba(255,255,255,0.78)', lineHeight: 1.75, marginBottom: 28 }}>
+            Top-rated On-Grid, Off-Grid &amp; Hybrid solar panel installation in Ghaziabad, Noida, Greater Noida, Hapur &amp; Meerut — complete DISCOM net metering &amp; PM Surya Ghar Muft Bijli Yojana subsidy support.
           </p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 28 }}>
             {['✓ Govt Subsidy Support','✓ Professional Install','✓ Top Tier Panels','✓ ROI in 3 Years'].map((b) => (

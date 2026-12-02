@@ -1,4 +1,28 @@
 User-agent: *
 Allow: /
+Disallow: /library-admin
+Disallow: /library-qr-card
+Disallow: /library-qr-card.html
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+# Machine-readable summary for AI Search & Answer Engines (GEO/AEO):
+# https://www.vidyagroups.in/llms.txt
 
 Sitemap: https://www.vidyagroups.in/sitemap.xml

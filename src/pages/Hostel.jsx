@@ -123,7 +123,7 @@ export default function Hostel() {
                 "name": "What are the hostel fees in Ghaziabad?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Vidya Boys Hostel offers very affordable fees, which includes healthy home-style food and AC/Non-AC rooms."
+                  "text": "Vidya Boys Hostel offers highly affordable fees, which includes daily 3-time healthy home-style food, WiFi, and room cleaning."
                 }
               },
               {
@@ -131,7 +131,15 @@ export default function Hostel() {
                 "name": "Is this hostel near ABES College?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes, our hostel is at a walking distance from ABES College (Crossings Republik) and Om Vihar."
+                  "text": "Yes, our hostel is at a walking distance from ABES College (Crossings Republik) and Om Vihar. Students yahan se easily auto/paidal aaja sakte hain."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How is the mess food?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "100% Pure Veg home-style food. Daily fresh vegetables, roti, rice, and special items on weekends."
                 }
               }
             ]
@@ -142,13 +150,13 @@ export default function Hostel() {
       <section className="modern-hero" style={{ backgroundImage: "url('https://images.unsplash.com/photo-1555854877-bab0e564b8d5?ixlib=rb-4.0.3&auto=format&fit=crop&w=1200&q=80')" }}>
         <div className="modern-hero-bg" />
         <div className="modern-hero-content">
-          <div className="hero-badge" style={{ marginBottom: 16 }}><HomeIcon size={16} /> Near College · Boys Only</div>
+          <div className="hero-badge" style={{ marginBottom: 16 }}><HomeIcon size={16} /> Boys Hostel &amp; PG · Near ABES College, Ghaziabad</div>
           
           <h1 style={{ fontFamily: "'Playfair Display',serif", fontSize: 'clamp(2rem,4.5vw,3.2rem)', fontWeight: 900, color: 'white', lineHeight: 1.12, marginBottom: 12 }}>
-            Your Home <em style={{ fontStyle: 'normal', color: 'var(--theme-accent)' }}>Away From Home</em>
+            Best Boys Hostel <em style={{ fontStyle: 'normal', color: 'var(--theme-accent)' }}>Near ABES College</em>
           </h1>
-          <p style={{ fontSize: 15, color: 'rgba(255,255,255,0.7)', lineHeight: 1.75, marginBottom: 28 }}>
-            A safe, clean, and affordable hostel for boys, located right next to the college. Furnished single and double rooms with all essential amenities.
+          <p style={{ fontSize: 15, color: 'rgba(255,255,255,0.78)', lineHeight: 1.75, marginBottom: 28 }}>
+            Safe, clean &amp; affordable Boys PG in Om Vihar Colony, walking distance from ABES Engineering College &amp; Crossing Republik, Ghaziabad — furnished single/double rooms with 3-time pure veg food &amp; WiFi.
           </p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 28 }}>
             {['✓ WiFi Included','✓ RO Drinking Water','✓ 24×7 Security','✓ Mess Available'].map((b) => (

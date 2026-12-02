@@ -182,8 +182,8 @@ export default function Home() {
           <h1 style={{ fontFamily: "'Playfair Display',serif", fontSize: 'clamp(2.2rem,5vw,3.6rem)', fontWeight: 900, color: 'white', lineHeight: 1.12, marginBottom: 12 }}>
             Growth, Service <em style={{ fontStyle: 'normal', color: 'var(--theme-accent)' }}>& Light</em>
           </h1>
-          <p style={{ fontSize: 15, color: 'rgba(255,255,255,0.7)', lineHeight: 1.75, marginBottom: 28 }}>
-            A trusted name for students, professionals, and homeowners in Ghaziabad. We provide premium lodging, dining, education spaces, and renewable energy solutions.
+          <p style={{ fontSize: 15, color: 'rgba(255,255,255,0.78)', lineHeight: 1.75, marginBottom: 28 }}>
+            Trusted across Ghaziabad, Crossing Republik &amp; ABES College for our 24×7 AC Study Library, Boys Hostel &amp; PG, Pure Veg Tiffin Mess, and PM Surya Ghar Rooftop Solar Installation.
           </p>
           <div className="hero-btns">
             <button className="btn-primary" onClick={scrollToServices}>Explore Our Businesses ↓</button>
