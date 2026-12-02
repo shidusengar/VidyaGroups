@@ -42,6 +42,7 @@ import {
   ALLOWED_ADMIN_EMAIL,
   DEFAULT_LIBRARY_SETTINGS,
   LIBRARY_SHIFT_OPTIONS,
+  LOCKER_FEE,
   addDaysISO,
   approveStudentRegistration,
   buildEmailMailtoUrl,
@@ -793,7 +794,14 @@ export default function LibraryAdmin() {
                                     />
                                   </button>
                                   <div style={{ minWidth: 0 }}>
-                                    <div style={{ fontWeight: 700, color: 'var(--text-dark)' }}>{st.name}</div>
+                                    <div style={{ fontWeight: 700, color: 'var(--text-dark)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                      <span>{st.name}</span>
+                                      {st.lockerRequired && (
+                                        <span className="lms-locker-badge" title="Dedicated book locker assigned (+₹100)">
+                                          Locker ✓
+                                        </span>
+                                      )}
+                                    </div>
                                     <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                                       {st.phone} · {st.regId}
                                     </div>
@@ -1052,8 +1060,11 @@ export default function LibraryAdmin() {
                               />
                             </button>
                             <div>
-                              <strong style={{ fontSize: 15 }}>
-                                Seat {selectedSeat}: {occ.name}
+                              <strong style={{ fontSize: 15, display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                <span>Seat {selectedSeat}: {occ.name}</span>
+                                {occ.lockerRequired && (
+                                  <span className="lms-locker-badge">Locker ✓</span>
+                                )}
                               </strong>
                               <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>
                                 {occ.phone} · {occ.planName} · Valid till {occ.formattedExpiryDate} ({occ.daysNote})
@@ -2108,6 +2119,7 @@ function StudentActionModal({
   });
   const [paymentMode, setPaymentMode] = useState(normalizedInitialMode);
   const [utr, setUtr] = useState(st.utr || '');
+  const [lockerRequired, setLockerRequired] = useState(Boolean(st.lockerRequired));
   const [studentPhoto, setStudentPhoto] = useState(st.studentPhoto || '');
   const [aadhaarFrontPhoto, setAadhaarFrontPhoto] = useState(st.aadhaarFrontPhoto || '');
   const [aadhaarBackPhoto, setAadhaarBackPhoto] = useState(st.aadhaarBackPhoto || '');
@@ -2159,10 +2171,11 @@ function StudentActionModal({
   const handlePlanSelect = (nextPlanId) => {
     const plan = findPlan(settings, nextPlanId);
     setPlanId(plan.id);
+    const lockerExtra = lockerRequired ? LOCKER_FEE : 0;
     const targetFee =
       modal.type === 'walkin'
-        ? getShiftPlanPrice(plan, shift, { isOnlineForm: false })
-        : plan.price;
+        ? getShiftPlanPrice(plan, shift, { isOnlineForm: false }) + lockerExtra
+        : plan.price + lockerExtra;
     setCustomFee(String(targetFee));
     setAmountPaid(String(targetFee));
     if (modal.type === 'walkin') {
@@ -2174,9 +2187,24 @@ function StudentActionModal({
     setShift(nextShift);
     if (modal.type === 'walkin') {
       const plan = findPlan(settings, planId);
-      const nextFee = getShiftPlanPrice(plan, nextShift, { isOnlineForm: false });
+      const nextFee =
+        getShiftPlanPrice(plan, nextShift, { isOnlineForm: false }) +
+        (lockerRequired ? LOCKER_FEE : 0);
       setCustomFee(String(nextFee));
       setAmountPaid(String(nextFee));
+    }
+  };
+
+  const handleLockerToggle = (checked) => {
+    if (checked === lockerRequired) return;
+    setLockerRequired(checked);
+    const delta = checked ? LOCKER_FEE : -LOCKER_FEE;
+    const nextFee = Math.max(1, (Number(customFee) || 0) + delta);
+    setCustomFee(String(nextFee));
+    if (modal.type === 'walkin' || modal.type === 'edit') {
+      setAmountPaid(String(Math.max(0, (Number(amountPaid) || 0) + delta)));
+    } else if (modal.type === 'approve' && Number(amountPaid) > 0) {
+      setAmountPaid(String(Math.max(0, (Number(amountPaid) || 0) + delta)));
     }
   };
 
@@ -2212,6 +2240,7 @@ function StudentActionModal({
           amountPaid,
           paymentMode,
           utr,
+          lockerRequired,
           studentPhoto,
           aadhaarFrontPhoto,
           aadhaarBackPhoto,
@@ -2225,6 +2254,7 @@ function StudentActionModal({
           startDate,
           paymentMode,
           utr,
+          lockerRequired,
           studentPhoto,
           aadhaarFrontPhoto,
           aadhaarBackPhoto,
@@ -2259,6 +2289,8 @@ function StudentActionModal({
           seatNumber,
           startDate,
           expiryDate,
+          lockerRequired,
+          lockerFee: lockerRequired ? LOCKER_FEE : 0,
           planPrice: Number(customFee) > 0 ? Number(customFee) : st.planPrice,
           paymentsOverride: editablePayments,
           adjustedCyclePaid: amountPaid,
@@ -2528,6 +2560,46 @@ function StudentActionModal({
             )}
 
             {(modal.type === 'walkin' || modal.type === 'edit' || modal.type === 'approve') && (
+              <div
+                className="lms-form-full"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                  padding: '10px 12px',
+                  borderRadius: 10,
+                  border: lockerRequired ? '1.5px solid #86efac' : '1px solid var(--border)',
+                  background: lockerRequired ? '#f0fdf4' : 'var(--off-white)',
+                }}
+              >
+                <label
+                  htmlFor="lms-admin-locker-check"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: 'var(--text-dark)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <input
+                    id="lms-admin-locker-check"
+                    type="checkbox"
+                    checked={lockerRequired}
+                    onChange={(e) => handleLockerToggle(e.target.checked)}
+                    style={{ width: 16, height: 16, accentColor: 'var(--library-color)' }}
+                  />
+                  Dedicated Book Locker Facility (+ ₹{LOCKER_FEE} added in fee)
+                </label>
+                {lockerRequired && <span className="lms-locker-badge">Locker ✓</span>}
+              </div>
+            )}
+
+            {(modal.type === 'walkin' || modal.type === 'edit' || modal.type === 'approve') && (
               <div className="lms-form-full">
                 <StudentKycUploadGrid
                   compact
@@ -2753,8 +2825,9 @@ function StudentDocsPreviewModal({ student, onClose, onEditDocs }) {
       <div className="lms-modal lms-modal-wide" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
           <div>
-            <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 20 }}>
-              Student Identity &amp; Documents: {student.name}
+            <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 20, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span>Student Identity &amp; Documents: {student.name}</span>
+              {student.lockerRequired && <span className="lms-locker-badge">Locker ✓</span>}
             </h3>
             <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
               {student.regId} · {student.phone} · Seat {student.seatNumber || 'Unassigned'} · {student.shift}

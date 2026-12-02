@@ -22,6 +22,7 @@ const LEGACY_SHIFT_MAP = {
 };
 
 export const ONLINE_COUPON_MARKUP = 200;
+export const LOCKER_FEE = 100;
 
 const SHIFT_BASE_PRICES = {
   monthly: {
@@ -851,8 +852,10 @@ export async function submitStudentRegistration(formData) {
 
   const normalizedShift = normalizeShiftLabel(formData.shift);
   const onlineBasePrice = getShiftPlanPrice(plan, normalizedShift, { isOnlineForm: true });
+  const lockerRequired = Boolean(formData.lockerRequired);
+  const lockerFee = lockerRequired ? LOCKER_FEE : 0;
   const discount = Math.max(0, Math.min(200, Math.round(Number(formData.couponDiscount) || 0)));
-  const finalPrice = Math.max(1, onlineBasePrice - discount);
+  const finalPrice = Math.max(1, onlineBasePrice + lockerFee - discount);
   const effectiveMode =
     formData.paymentMode || 'Will Pay at Library Desk / Counter';
   const claimedAmount = effectiveMode === 'Paid via QR / UPI' ? finalPrice : 0;
@@ -872,7 +875,8 @@ export async function submitStudentRegistration(formData) {
     couponDiscount: discount,
     planPrice: finalPrice,
     seatNumber: formData.seatNumber || '',
-    lockerRequired: Boolean(formData.lockerRequired),
+    lockerRequired,
+    lockerFee,
     startDate,
     expiryDate,
     lifecycleStatus: 'pending',
@@ -900,9 +904,12 @@ export async function createWalkInStudent(formData) {
   const plan = findPlan(settings, formData.planId);
   const normalizedShift = normalizeShiftLabel(formData.shift);
   const defaultShiftFee = getShiftPlanPrice(plan, normalizedShift, { isOnlineForm: false });
+  const lockerRequired = Boolean(formData.lockerRequired);
+  const lockerFee = lockerRequired ? LOCKER_FEE : 0;
   const startDate = formData.startDate || getTodayISO();
   const expiryDate = formData.expiryDate || addDaysISO(startDate, plan.durationDays);
-  const effectivePrice = Number(formData.customFee) > 0 ? Number(formData.customFee) : defaultShiftFee;
+  const effectivePrice =
+    Number(formData.customFee) > 0 ? Number(formData.customFee) : defaultShiftFee + lockerFee;
   const amountPaid =
     formData.amountPaid !== undefined && formData.amountPaid !== ''
       ? Number(formData.amountPaid)
@@ -932,7 +939,8 @@ export async function createWalkInStudent(formData) {
     planName: plan.name,
     planPrice: effectivePrice,
     seatNumber: formData.seatNumber || '',
-    lockerRequired: Boolean(formData.lockerRequired),
+    lockerRequired,
+    lockerFee,
     startDate,
     expiryDate,
     lifecycleStatus: 'active',
@@ -963,6 +971,7 @@ export async function approveStudentRegistration(
     startDate,
     paymentMode,
     utr,
+    lockerRequired,
     studentPhoto,
     aadhaarFrontPhoto,
     aadhaarBackPhoto,
@@ -975,6 +984,8 @@ export async function approveStudentRegistration(
   const plan = findPlan(settings, existing.planId);
   const effectiveStart = startDate || existing.startDate || getTodayISO();
   const effectiveExpiry = addDaysISO(effectiveStart, plan.durationDays);
+  const effectiveLocker =
+    lockerRequired !== undefined ? Boolean(lockerRequired) : Boolean(existing.lockerRequired);
   const effectivePrice =
     Number(customFee) > 0 ? Number(customFee) : Number(existing.planPrice || plan.price);
   const paidNum =
@@ -1009,6 +1020,8 @@ export async function approveStudentRegistration(
   const updated = {
     ...existing,
     seatNumber: seatNumber !== undefined ? seatNumber : existing.seatNumber,
+    lockerRequired: effectiveLocker,
+    lockerFee: effectiveLocker ? LOCKER_FEE : 0,
     planPrice: effectivePrice,
     startDate: effectiveStart,
     expiryDate: effectiveExpiry,
@@ -1566,6 +1579,7 @@ export function exportStudentsToCSV(students) {
     'Days Note',
     'Total Paid (INR)',
     'UTR / Ref',
+    'Locker',
     'Student Photo',
     'Aadhaar KYC',
   ];
@@ -1594,6 +1608,7 @@ export function exportStudentsToCSV(students) {
     s.daysNote,
     s.totalPaid,
     s.utr || '',
+    s.lockerRequired ? 'Locker ✓ (+₹100)' : 'No',
     s.studentPhoto ? 'Uploaded' : 'Missing',
     s.aadhaarFrontPhoto && s.aadhaarBackPhoto
       ? 'Front + Back'

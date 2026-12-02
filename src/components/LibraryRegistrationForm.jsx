@@ -27,6 +27,7 @@ import {
 import {
   DEFAULT_LIBRARY_SETTINGS,
   LIBRARY_SHIFT_OPTIONS,
+  LOCKER_FEE,
   addDaysISO,
   findPlan,
   formatDateDisplay,
@@ -159,8 +160,10 @@ export default function LibraryRegistrationForm({
 
   const activePlan = findPlan(settings, form.planId);
   const activePlanBasePrice = getShiftPlanPrice(activePlan, form.shift, { isOnlineForm: true });
+  const lockerFee = form.lockerRequired ? LOCKER_FEE : 0;
+  const totalBeforeCoupon = activePlanBasePrice + lockerFee;
   const couponDiscount = appliedCoupon?.discount || 0;
-  const finalPayable = Math.max(1, activePlanBasePrice - couponDiscount);
+  const finalPayable = Math.max(1, totalBeforeCoupon - couponDiscount);
   const validTillISO = addDaysISO(form.startDate || getTodayISO(), activePlan.durationDays);
   const seatLabels = getSeatLabels(settings.totalSeats);
   const occupiedSeats = metrics?.occupiedSeats || {};
@@ -356,6 +359,7 @@ export default function LibraryRegistrationForm({
       `Plan: ${pass.planName} (₹${pass.planPrice})${pass.couponDiscount ? ` [Coupon ${pass.couponCode}: -₹${pass.couponDiscount}]` : ''}`,
       `Seat: ${pass.seatNumber || 'Auto-Assign at Counter'}`,
       `Shift: ${pass.shift || SHIFT_OPTIONS[0]}`,
+      `Locker: ${pass.lockerRequired ? 'Locker ✓ (+₹100)' : 'Not Taken'}`,
       `Valid: ${pass.formattedStartDate} to ${pass.formattedExpiryDate}`,
       `Payment: ${pass.paymentMode}${pass.amountPaid ? ` (₹${pass.amountPaid})` : ''}${pass.utr ? ` | UTR: ${pass.utr}` : ''}`,
       ...(kycFlags.length ? [`KYC Uploaded: ${kycFlags.join(', ')}`] : []),
@@ -827,8 +831,8 @@ export default function LibraryRegistrationForm({
                 onChange={(e) => updateField('lockerRequired', e.target.checked)}
                 style={{ width: 16, height: 16, accentColor: 'var(--library-color)' }}
               />
-              <label htmlFor="lms-locker-check" style={{ fontSize: 13, color: 'var(--text-mid)', cursor: 'pointer' }}>
-                Need dedicated book locker facility (nominal extra charge at counter)
+              <label htmlFor="lms-locker-check" style={{ fontSize: 13, color: 'var(--text-dark)', cursor: 'pointer', fontWeight: 600 }}>
+                Need dedicated book locker facility (+ ₹{LOCKER_FEE} added to fee)
               </label>
             </div>
 
@@ -871,7 +875,9 @@ export default function LibraryRegistrationForm({
                     <Sparkles size={15} /> Coupon {appliedCoupon.code} Applied — You saved ₹{appliedCoupon.discount}!
                   </div>
                   <div style={{ fontSize: 12, color: '#15803d', marginTop: 2 }}>
-                    Plan ₹{activePlanBasePrice} − Coupon ₹{appliedCoupon.discount} = <strong>Final Payable ₹{finalPayable}</strong>
+                    Plan ₹{activePlanBasePrice}
+                    {lockerFee > 0 ? ` + Locker ₹${lockerFee}` : ''} − Coupon ₹{appliedCoupon.discount} ={' '}
+                    <strong>Final Payable ₹{finalPayable}</strong>
                   </div>
                 </>
               ) : (
@@ -901,9 +907,14 @@ export default function LibraryRegistrationForm({
               <Calendar size={18} color="var(--library-color)" />
               <span style={{ fontSize: 13, color: 'var(--text-dark)' }}>
                 <strong>Final Payable:</strong> ₹{finalPayable}
+                {form.lockerRequired && (
+                  <span style={{ color: '#166534', fontWeight: 700, marginLeft: 6, fontSize: 12 }}>
+                    (Locker ✓ +₹{LOCKER_FEE} incl.)
+                  </span>
+                )}
                 {couponDiscount > 0 && (
                   <span style={{ textDecoration: 'line-through', color: 'var(--text-muted)', marginLeft: 6, fontSize: 12 }}>
-                    ₹{activePlanBasePrice}
+                    ₹{totalBeforeCoupon}
                   </span>
                 )}{' '}
                 &nbsp;·&nbsp; <strong>Valid Till:</strong> {formatDateDisplay(validTillISO)}
@@ -961,6 +972,7 @@ export default function LibraryRegistrationForm({
               }}
             >
               <QrCode size={15} color="var(--library-color)" /> Final Payable: ₹{finalPayable} ({activePlan.name}
+              {form.lockerRequired ? ` + Locker ₹${LOCKER_FEE}` : ''}
               {couponDiscount > 0 ? ` · Coupon -₹${couponDiscount}` : ''})
             </div>
 
@@ -1038,7 +1050,7 @@ export default function LibraryRegistrationForm({
                   <input
                     type="text"
                     readOnly
-                    value={`₹${finalPayable}${couponDiscount > 0 ? ` (after ₹${couponDiscount} coupon)` : ''}`}
+                    value={`₹${finalPayable}${form.lockerRequired ? ` (incl. ₹${LOCKER_FEE} Locker)` : ''}${couponDiscount > 0 ? ` (after ₹${couponDiscount} coupon)` : ''}`}
                     style={{ background: '#f1f5f9', fontWeight: 700 }}
                   />
                 </div>
@@ -1227,7 +1239,9 @@ export default function LibraryRegistrationForm({
                     </div>
                     <div className="lms-id-field">
                       <span>Locker</span>
-                      <strong>{submittedPass.lockerRequired ? 'Requested' : 'Not Taken'}</strong>
+                      <strong>
+                        {submittedPass.lockerRequired ? `Locker ✓ (+₹${LOCKER_FEE})` : 'Not Taken'}
+                      </strong>
                     </div>
                     <div className="lms-id-field">
                       <span>Payment</span>
