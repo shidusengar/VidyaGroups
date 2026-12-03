@@ -35,6 +35,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import AdminDevicesCard from '../components/AdminDevicesCard';
 import KycImage from '../components/KycImage';
 import VidyaLogo from '../components/Logo';
 import PaginationBar from '../components/PaginationBar';
@@ -53,6 +54,7 @@ import {
   createWalkInStudent,
   exportStudentsToCSV,
   findPlan,
+  formatAuditDateTimeIST,
   formatDateDisplay,
   getLibraryAdminToken,
   getSeatLabels,
@@ -60,6 +62,7 @@ import {
   getTodayISO,
   markStudentAsLeft,
   recordReminderSent,
+  registerAdminDeviceSession,
   rejoinLibraryStudent,
   removeStudentRecord,
   renewStudentSubscription,
@@ -69,6 +72,7 @@ import {
   sendSmartWhatsAppReminder,
   signInLibraryAdmin,
   signOutLibraryAdmin,
+  subscribeAdminSessions,
   subscribeLibraryAuth,
   subscribeLibraryStore,
   updateLibrarySettings,
@@ -162,10 +166,18 @@ export default function LibraryAdmin({ embedded = false }) {
   useEffect(() => {
     if (!isAuthenticated) return undefined;
     const unsubStore = subscribeLibraryStore((snap) => setStoreState(snap));
+    let unsubSess = null;
+    if (!embedded) {
+      registerAdminDeviceSession({ isFreshLogin: false });
+      unsubSess = subscribeAdminSessions(() => {}, {
+        onForcedLogout: (msg) => setLoginError(msg),
+      });
+    }
     return () => {
       unsubStore();
+      if (unsubSess) unsubSess();
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, embedded]);
 
   const { students, settings, metrics, auditLogs = [], mode } = storeState;
 
@@ -1405,12 +1417,14 @@ export default function LibraryAdmin({ embedded = false }) {
                     'Magic-Byte Upload Verification',
                     'Rate-Limited Uploads',
                     'Coupon/Fee Tamper Guard',
+                    'Max 3 Active Devices Lock',
                   ].map((badge) => (
                     <span key={badge} className="lms-badge lms-badge-active">
                       ✓ {badge}
                     </span>
                   ))}
                 </div>
+                <AdminDevicesCard onNotify={showToast} />
                 {auditLogs.length === 0 ? (
                   <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
                     No audit actions logged yet in this database. Admin approvals, renewals, edits, and settings updates appear here automatically.
@@ -1420,25 +1434,35 @@ export default function LibraryAdmin({ embedded = false }) {
                     <table className="lms-table">
                       <thead>
                         <tr>
-                          <th>Timestamp</th>
+                          <th>Timestamp (IST)</th>
                           <th>Action</th>
                           <th>Summary</th>
                           <th>Admin</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {auditLogs.map((log) => (
-                          <tr key={log.id}>
-                            <td style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
-                              {String(log.createdAt || '').replace('T', ' ').slice(0, 19)}
-                            </td>
-                            <td>
-                              <span className="lms-badge lms-badge-pending">{log.action}</span>
-                            </td>
-                            <td style={{ fontSize: 13 }}>{log.summary}</td>
-                            <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>{log.adminEmail}</td>
-                          </tr>
-                        ))}
+                        {auditLogs.map((log) => {
+                          const isAlertAction =
+                            log.action === 'device_evicted' || log.action === 'device_revoked';
+                          return (
+                            <tr key={log.id}>
+                              <td style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+                                {formatAuditDateTimeIST(log.createdAt)}
+                              </td>
+                              <td>
+                                <span
+                                  className={`lms-badge ${
+                                    isAlertAction ? 'lms-badge-overdue' : 'lms-badge-pending'
+                                  }`}
+                                >
+                                  {log.action}
+                                </span>
+                              </td>
+                              <td style={{ fontSize: 13 }}>{log.summary}</td>
+                              <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>{log.adminEmail}</td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>

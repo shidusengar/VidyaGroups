@@ -206,5 +206,9 @@ service cloud.firestore {
       allow read, create: if isAdmin();
       allow update, delete: if false;
     }
+
+    match /admin_sessions/{sessionId} {
+      allow read, create, update, delete: if isAdmin();
+    }
   }
 }

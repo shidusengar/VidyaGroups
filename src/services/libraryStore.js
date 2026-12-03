@@ -189,6 +189,26 @@ export function formatDateDisplay(iso) {
   });
 }
 
+export function formatAuditDateTimeIST(isoString) {
+  if (!isoString || typeof isoString !== 'string') return '—';
+  const parsed = new Date(isoString);
+  if (Number.isNaN(parsed.getTime())) return isoString;
+  try {
+    return `${parsed.toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: true,
+    })} IST`;
+  } catch {
+    return isoString.replace('T', ' ').slice(0, 19);
+  }
+}
+
 export function getSeatLabels(totalSeats = 50) {
   const count = Math.max(1, Math.min(200, Number(totalSeats) || 50));
   return Array.from({ length: count }, (_, idx) => `S-${pad2(idx + 1)}`);
@@ -2141,6 +2161,401 @@ export function exportStudentsToCSV(students) {
   URL.revokeObjectURL(url);
 }
 
+// ── Multi-Device Admin Session Enforcement (Max 3 Devices) ────────────────────
+
+export const MAX_ADMIN_DEVICES = 3;
+const SESSION_ID_STORAGE_KEY = 'vidya_admin_session_id_v1';
+const FORCED_LOGOUT_REASON_KEY = 'vidya_admin_forced_logout_reason_v1';
+let pendingSessionRegistration = null;
+
+export function getStoredAdminSessionId() {
+  if (typeof window === 'undefined') return '';
+  try {
+    return window.localStorage.getItem(SESSION_ID_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function setStoredAdminSessionId(sessionId) {
+  if (typeof window === 'undefined') return;
+  try {
+    if (sessionId) {
+      window.localStorage.setItem(SESSION_ID_STORAGE_KEY, sessionId);
+    } else {
+      window.localStorage.removeItem(SESSION_ID_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage quota/private errors
+  }
+}
+
+export function setForcedLogoutReason(msg) {
+  if (typeof window === 'undefined') return;
+  try {
+    if (msg) {
+      window.sessionStorage.setItem(FORCED_LOGOUT_REASON_KEY, msg);
+    } else {
+      window.sessionStorage.removeItem(FORCED_LOGOUT_REASON_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function consumeForcedLogoutReason() {
+  if (typeof window === 'undefined') return '';
+  try {
+    const val = window.sessionStorage.getItem(FORCED_LOGOUT_REASON_KEY) || '';
+    if (val) {
+      window.sessionStorage.removeItem(FORCED_LOGOUT_REASON_KEY);
+    }
+    return val;
+  } catch {
+    return '';
+  }
+}
+
+function getCurrentDeviceLabel() {
+  if (typeof navigator === 'undefined') return 'Unknown Device';
+  const ua = navigator.userAgent || '';
+  let os = 'Desktop';
+  if (/android/i.test(ua)) os = 'Android';
+  else if (/iphone/i.test(ua)) os = 'iPhone';
+  else if (/ipad/i.test(ua)) os = 'iPad';
+  else if (/windows/i.test(ua)) os = 'Windows PC';
+  else if (/macintosh|mac os/i.test(ua)) os = 'Mac';
+  else if (/linux/i.test(ua)) os = 'Linux';
+
+  let browser = 'Browser';
+  if (/edg\//i.test(ua)) browser = 'Edge';
+  else if (/chrome|crios/i.test(ua) && !/edg/i.test(ua)) browser = 'Chrome';
+  else if (/firefox|fxios/i.test(ua)) browser = 'Firefox';
+  else if (/safari/i.test(ua) && !/chrome/i.test(ua)) browser = 'Safari';
+
+  return `${os} (${browser})`;
+}
+
+async function writeDirectSessionAuditLog(services, action, summary, meta = {}) {
+  try {
+    const { db, firestoreModule } = services;
+    const entry = {
+      id: generateId(),
+      action,
+      summary,
+      meta,
+      adminEmail: ALLOWED_ADMIN_EMAIL,
+      createdAt: new Date().toISOString(),
+    };
+    await firestoreModule.setDoc(
+      firestoreModule.doc(db, 'library_audit_logs', entry.id),
+      entry
+    );
+  } catch {
+    // Never fail login/session operations due to optional audit write
+  }
+}
+
+export async function registerAdminDeviceSession({ isFreshLogin = false } = {}) {
+  if (typeof window === 'undefined' || !isFirebaseConfigured()) {
+    return { sessionId: '', evictedCount: 0 };
+  }
+  if (pendingSessionRegistration && !isFreshLogin) {
+    return pendingSessionRegistration;
+  }
+
+  const run = (async () => {
+    const services = await getFirebaseServices();
+    if (!services) return { sessionId: '', evictedCount: 0 };
+    const { db, auth, firestoreModule } = services;
+    const userEmail = String(auth?.currentUser?.email || '').toLowerCase();
+    if (userEmail !== ALLOWED_ADMIN_EMAIL) {
+      return { sessionId: '', evictedCount: 0 };
+    }
+
+    const nowISO = new Date().toISOString();
+    const deviceLabel = getCurrentDeviceLabel();
+    const existingStoredId = getStoredAdminSessionId();
+
+    try {
+      if (!isFreshLogin && existingStoredId) {
+        const existingRef = firestoreModule.doc(db, 'admin_sessions', existingStoredId);
+        const existingSnap = await firestoreModule.getDoc(existingRef);
+        if (existingSnap.exists() && existingSnap.data()?.status === 'active') {
+          await firestoreModule.setDoc(
+            existingRef,
+            { lastSeenAt: nowISO, deviceLabel },
+            { merge: true }
+          );
+          return { sessionId: existingStoredId, evictedCount: 0 };
+        }
+      }
+
+      const sessionId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? `sess-${crypto.randomUUID()}`
+          : `sess-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+      setStoredAdminSessionId(sessionId);
+
+      const sessionPayload = {
+        sessionId,
+        adminEmail: ALLOWED_ADMIN_EMAIL,
+        deviceLabel,
+        userAgent: String(navigator.userAgent || '').slice(0, 220),
+        loginAt: nowISO,
+        lastSeenAt: nowISO,
+        status: 'active',
+        revokedReason: '',
+        revokedAt: '',
+        revokedByDevice: '',
+      };
+
+      await firestoreModule.setDoc(
+        firestoreModule.doc(db, 'admin_sessions', sessionId),
+        sessionPayload
+      );
+
+      await writeDirectSessionAuditLog(
+        services,
+        'login',
+        `Admin logged in from ${deviceLabel}`,
+        { sessionId, deviceLabel }
+      );
+
+      const activeQuery = firestoreModule.query(
+        firestoreModule.collection(db, 'admin_sessions'),
+        firestoreModule.where('status', '==', 'active')
+      );
+      const activeSnap = await firestoreModule.getDocs(activeQuery);
+      const sorted = activeSnap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => {
+          const cmp = String(b.loginAt || '').localeCompare(String(a.loginAt || ''));
+          if (cmp !== 0) return cmp;
+          if (a.id === sessionId) return -1;
+          if (b.id === sessionId) return 1;
+          return 0;
+        });
+
+      const toEvict = sorted.slice(MAX_ADMIN_DEVICES);
+      for (const oldSess of toEvict) {
+        if (oldSess.id === sessionId) continue;
+        await firestoreModule.setDoc(
+          firestoreModule.doc(db, 'admin_sessions', oldSess.id),
+          {
+            status: 'revoked',
+            revokedReason: 'limit_exceeded',
+            revokedAt: nowISO,
+            revokedByDevice: deviceLabel,
+          },
+          { merge: true }
+        );
+        await writeDirectSessionAuditLog(
+          services,
+          'device_evicted',
+          `Security Alert: >${MAX_ADMIN_DEVICES} logins detected (${deviceLabel}). Auto-logged out oldest device: ${oldSess.deviceLabel || 'Unknown'} (logged in ${formatAuditDateTimeIST(oldSess.loginAt)})`,
+          {
+            evictedSessionId: oldSess.id,
+            newDeviceLabel: deviceLabel,
+          }
+        );
+      }
+
+      return { sessionId, evictedCount: toEvict.length };
+    } catch {
+      // Do not block admin login if Firestore rules for admin_sessions aren't published yet
+      return { sessionId: existingStoredId || '', evictedCount: 0, rulesPending: true };
+    }
+  })();
+
+  pendingSessionRegistration = run;
+  try {
+    return await run;
+  } finally {
+    if (pendingSessionRegistration === run) {
+      pendingSessionRegistration = null;
+    }
+  }
+}
+
+export function subscribeAdminSessions(listener, { onForcedLogout } = {}) {
+  if (typeof window === 'undefined' || !isFirebaseConfigured()) {
+    queueMicrotask(() =>
+      listener({
+        activeSessions: [],
+        currentSessionId: '',
+        maxDevices: MAX_ADMIN_DEVICES,
+        rulesPending: false,
+      })
+    );
+    return () => {};
+  }
+
+  let active = true;
+  let unsub = null;
+  let heartbeatTimer = null;
+  let handlingForcedLogout = false;
+
+  getFirebaseServices()
+    .then((services) => {
+      if (!active || !services) return;
+      const { db, firestoreModule } = services;
+      const q = firestoreModule.query(
+        firestoreModule.collection(db, 'admin_sessions'),
+        firestoreModule.orderBy('loginAt', 'desc')
+      );
+
+      unsub = firestoreModule.onSnapshot(
+        q,
+        async (snap) => {
+          if (!active) return;
+          const allDocs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          const currentSessionId = getStoredAdminSessionId();
+          const currentDoc = currentSessionId
+            ? allDocs.find((d) => d.id === currentSessionId)
+            : null;
+
+          if (currentDoc && currentDoc.status === 'revoked' && !handlingForcedLogout) {
+            handlingForcedLogout = true;
+            const byDevice = currentDoc.revokedByDevice || 'another device';
+            const reasonMsg =
+              currentDoc.revokedReason === 'manual_revoke'
+                ? `Security Notice: Your session was remotely logged out by ${byDevice}.`
+                : `Security Alert: More than ${MAX_ADMIN_DEVICES} devices logged in simultaneously (${byDevice}). This oldest session was automatically logged out. If you do not recognize ${byDevice}, change your admin password immediately.`;
+            setForcedLogoutReason(reasonMsg);
+            setStoredAdminSessionId('');
+            try {
+              await signOutLibraryAdmin({ skipSessionDelete: true });
+            } catch {
+              // ignore signOut failure
+            }
+            if (typeof onForcedLogout === 'function') {
+              onForcedLogout(reasonMsg);
+            }
+            return;
+          }
+
+          const activeSessions = allDocs.filter((d) => d.status === 'active');
+          listener({
+            activeSessions,
+            currentSessionId,
+            maxDevices: MAX_ADMIN_DEVICES,
+            rulesPending: false,
+          });
+        },
+        () => {
+          if (!active) return;
+          listener({
+            activeSessions: [],
+            currentSessionId: getStoredAdminSessionId(),
+            maxDevices: MAX_ADMIN_DEVICES,
+            rulesPending: true,
+          });
+        }
+      );
+
+      heartbeatTimer = setInterval(async () => {
+        const sid = getStoredAdminSessionId();
+        if (!sid || !active) return;
+        try {
+          await firestoreModule.setDoc(
+            firestoreModule.doc(db, 'admin_sessions', sid),
+            { lastSeenAt: new Date().toISOString() },
+            { merge: true }
+          );
+        } catch {
+          // ignore heartbeat errors
+        }
+      }, 5 * 60 * 1000);
+    })
+    .catch(() => {
+      if (active) {
+        listener({
+          activeSessions: [],
+          currentSessionId: '',
+          maxDevices: MAX_ADMIN_DEVICES,
+          rulesPending: false,
+        });
+      }
+    });
+
+  return () => {
+    active = false;
+    if (unsub) unsub();
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
+  };
+}
+
+export async function revokeAdminSession(sessionId) {
+  if (!sessionId || !isFirebaseConfigured()) return;
+  const services = await getFirebaseServices();
+  if (!services) return;
+  const { db, firestoreModule } = services;
+  const nowISO = new Date().toISOString();
+  const byDevice = getCurrentDeviceLabel();
+  const targetRef = firestoreModule.doc(db, 'admin_sessions', sessionId);
+  const snap = await firestoreModule.getDoc(targetRef);
+  const targetLabel = snap.exists() ? snap.data()?.deviceLabel || sessionId : sessionId;
+
+  await firestoreModule.setDoc(
+    targetRef,
+    {
+      status: 'revoked',
+      revokedReason: 'manual_revoke',
+      revokedAt: nowISO,
+      revokedByDevice: byDevice,
+    },
+    { merge: true }
+  );
+
+  await writeDirectSessionAuditLog(
+    services,
+    'device_revoked',
+    `Remotely logged out device: ${targetLabel} (by ${byDevice})`,
+    { sessionId, targetLabel }
+  );
+}
+
+export async function revokeAllOtherAdminSessions() {
+  if (!isFirebaseConfigured()) return 0;
+  const services = await getFirebaseServices();
+  if (!services) return 0;
+  const { db, firestoreModule } = services;
+  const currentId = getStoredAdminSessionId();
+  const nowISO = new Date().toISOString();
+  const byDevice = getCurrentDeviceLabel();
+
+  const activeQuery = firestoreModule.query(
+    firestoreModule.collection(db, 'admin_sessions'),
+    firestoreModule.where('status', '==', 'active')
+  );
+  const snap = await firestoreModule.getDocs(activeQuery);
+  const others = snap.docs.filter((d) => d.id !== currentId);
+  await Promise.all(
+    others.map((d) =>
+      firestoreModule.setDoc(
+        d.ref,
+        {
+          status: 'revoked',
+          revokedReason: 'manual_revoke',
+          revokedAt: nowISO,
+          revokedByDevice: byDevice,
+        },
+        { merge: true }
+      )
+    )
+  );
+  if (others.length > 0) {
+    await writeDirectSessionAuditLog(
+      services,
+      'devices_revoked_all',
+      `Remotely logged out ${others.length} other device(s) from ${byDevice}`,
+      { count: others.length }
+    );
+  }
+  return others.length;
+}
+
 // ── Firebase Auth Helpers (for Admin Dashboard) ───────────────────────────────
 
 export async function signInLibraryAdmin(email, password) {
@@ -2154,6 +2569,7 @@ export async function signInLibraryAdmin(email, password) {
     throw new Error('Firebase authentication service is unavailable right now.');
   }
 
+  setForcedLogoutReason('');
   const { auth, authModule } = services;
   try {
     const cred = await authModule.signInWithEmailAndPassword(auth, cleanEmail, password);
@@ -2161,6 +2577,7 @@ export async function signInLibraryAdmin(email, password) {
       await authModule.signOut(auth);
       throw new Error('Access denied.');
     }
+    await registerAdminDeviceSession({ isFreshLogin: true });
     return cred;
   } catch (err) {
     const code = String(err?.code || '');
@@ -2187,10 +2604,21 @@ export async function signInLibraryAdmin(email, password) {
   }
 }
 
-export async function signOutLibraryAdmin() {
+export async function signOutLibraryAdmin({ skipSessionDelete = false } = {}) {
   if (!isFirebaseConfigured()) return;
   const services = await getFirebaseServices();
   if (!services) return;
+  const sid = getStoredAdminSessionId();
+  if (!skipSessionDelete && sid) {
+    try {
+      await services.firestoreModule.deleteDoc(
+        services.firestoreModule.doc(services.db, 'admin_sessions', sid)
+      );
+    } catch {
+      // Ignore cleanup error if already revoked/offline
+    }
+  }
+  setStoredAdminSessionId('');
   await services.authModule.signOut(services.auth);
 }
 

@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { Eye, EyeOff, Lock, LogOut, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, Lock, LogOut, MonitorSmartphone, ShieldAlert, ShieldCheck } from 'lucide-react';
 import VidyaLogo from '../components/Logo';
 import LibraryAdmin from './LibraryAdmin';
 import HostelAdmin from './HostelAdmin';
 import {
   ALLOWED_ADMIN_EMAIL,
+  MAX_ADMIN_DEVICES,
+  consumeForcedLogoutReason,
+  registerAdminDeviceSession,
   sendLibraryAdminPasswordReset,
   signInLibraryAdmin,
   signOutLibraryAdmin,
+  subscribeAdminSessions,
   subscribeLibraryAuth,
 } from '../services/libraryStore';
 import '../styles/library-lms.css';
@@ -21,13 +25,25 @@ export default function AdminPortal({ defaultModule = 'library' }) {
   const [loginPassword, setLoginPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState('');
+  const [securityAlert, setSecurityAlert] = useState('');
   const [resetNotice, setResetNotice] = useState('');
   const [loginBusy, setLoginBusy] = useState(false);
   const [failedAttempts, setFailedAttempts] = useState(0);
   const [lockoutUntil, setLockoutUntil] = useState(0);
+  const [sessionInfo, setSessionInfo] = useState({
+    activeSessions: [],
+    maxDevices: MAX_ADMIN_DEVICES,
+    rulesPending: false,
+  });
 
   useEffect(() => {
-    const unsubAuth = subscribeLibraryAuth((user) => setAdminUser(user));
+    const unsubAuth = subscribeLibraryAuth((user) => {
+      setAdminUser(user);
+      if (!user) {
+        const reason = consumeForcedLogoutReason();
+        if (reason) setSecurityAlert(reason);
+      }
+    });
     return () => unsubAuth();
   }, []);
 
@@ -41,15 +57,27 @@ export default function AdminPortal({ defaultModule = 'library' }) {
       } else if (mod === 'library') {
         setActiveModule('library');
       }
+      const forced = consumeForcedLogoutReason();
+      if (forced) setSecurityAlert(forced);
     });
   }, []);
 
   const isAuthenticated =
     Boolean(adminUser) && String(adminUser?.email || '').toLowerCase() === ALLOWED_ADMIN_EMAIL;
 
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    registerAdminDeviceSession({ isFreshLogin: false });
+    const unsubSessions = subscribeAdminSessions((snap) => setSessionInfo(snap), {
+      onForcedLogout: (msg) => setSecurityAlert(msg),
+    });
+    return () => unsubSessions();
+  }, [isAuthenticated]);
+
   const handleLogin = async (e) => {
     e.preventDefault();
     setLoginError('');
+    setSecurityAlert('');
     setResetNotice('');
 
     const now = Date.now();
@@ -131,6 +159,22 @@ export default function AdminPortal({ defaultModule = 'library' }) {
               </div>
 
               <div className="lms-auth-body">
+                {securityAlert && (
+                  <div
+                    className="lms-error"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: 8,
+                      background: '#fef2f2',
+                      border: '1px solid #fca5a5',
+                      color: '#991b1b',
+                    }}
+                  >
+                    <ShieldAlert size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+                    <span>{securityAlert}</span>
+                  </div>
+                )}
                 {loginError && <div className="lms-error">{loginError}</div>}
                 {resetNotice && (
                   <div
@@ -288,9 +332,17 @@ export default function AdminPortal({ defaultModule = 'library' }) {
           </button>
         </div>
 
-        <button type="button" className="lms-btn lms-btn-outline lms-btn-sm" onClick={signOutLibraryAdmin}>
-          <LogOut size={14} /> Logout
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          {!sessionInfo.rulesPending && (
+            <span className="lms-badge lms-badge-active" title="Maximum 3 devices allowed at a time">
+              <MonitorSmartphone size={12} style={{ marginRight: 4 }} />
+              Devices: {sessionInfo.activeSessions.length}/{sessionInfo.maxDevices}
+            </span>
+          )}
+          <button type="button" className="lms-btn lms-btn-outline lms-btn-sm" onClick={() => signOutLibraryAdmin()}>
+            <LogOut size={14} /> Logout
+          </button>
+        </div>
       </div>
 
       {activeModule === 'hostel' ? (

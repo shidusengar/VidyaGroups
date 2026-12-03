@@ -33,6 +33,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import AdminDevicesCard from '../components/AdminDevicesCard';
 import KycImage from '../components/KycImage';
 import PaginationBar from '../components/PaginationBar';
 import StudentKycUploadGrid from '../components/StudentKycUploadGrid';
@@ -75,6 +76,7 @@ import {
 import {
   ALLOWED_ADMIN_EMAIL,
   changeLibraryAdminPassword,
+  formatAuditDateTimeIST,
   formatDateDisplay,
   getTodayISO,
   signOutLibraryAdmin,
@@ -972,10 +974,12 @@ export default function HostelAdmin({ embedded = false }) {
                 'Rent & Deposit Tamper Guard',
                 'Write-Only Tickets & Gate Passes',
                 'CSV Formula-Injection Guard',
+                'Max 3 Active Devices Lock',
               ].map((b) => (
                 <span key={b} className="lms-badge lms-badge-active">✓ {b}</span>
               ))}
             </div>
+            <AdminDevicesCard onNotify={showToast} />
             {auditLogs.length === 0 ? (
               <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>No audit events logged yet.</p>
             ) : (
@@ -983,7 +987,7 @@ export default function HostelAdmin({ embedded = false }) {
                 <table className="lms-table">
                   <thead>
                     <tr>
-                      <th>Time</th>
+                      <th>Time (IST)</th>
                       <th>Action</th>
                       <th>Details</th>
                       <th>Admin</th>
@@ -993,7 +997,7 @@ export default function HostelAdmin({ embedded = false }) {
                     {auditLogs.map((log) => (
                       <tr key={log.id}>
                         <td style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
-                          {String(log.createdAt || '').replace('T', ' ').slice(0, 19)}
+                          {formatAuditDateTimeIST(log.createdAt)}
                         </td>
                         <td><span className="lms-badge lms-badge-pending">{log.action}</span></td>
                         <td style={{ fontSize: 13 }}>{log.summary}</td>
