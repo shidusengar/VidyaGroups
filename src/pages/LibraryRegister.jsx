@@ -40,6 +40,7 @@ export default function LibraryRegister() {
             </Link>
             <a
               href="https://admin.vidyagroups.in"
+              rel="nofollow noopener noreferrer"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',

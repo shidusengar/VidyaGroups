@@ -52,10 +52,20 @@
       gtag('config', 'G-VDPF51S222');
     </script>
 
-    <!-- ── Instant Admin Subdomain Guard (prevents public Home flash before JS loads) ── -->
+    <!-- ── Instant Admin Subdomain Guard (prevents public Home flash & blocks search indexing in <head>) ── -->
     <script>
-      if (typeof window !== 'undefined' && window.location.hostname.toLowerCase().startsWith('admin.')) {
-        document.documentElement.classList.add('is-admin-host');
+      if (typeof window !== 'undefined') {
+        var __isAdminRoute =
+          window.location.hostname.toLowerCase().startsWith('admin.') ||
+          window.location.pathname === '/library-admin' ||
+          window.location.pathname === '/hostel-admin';
+        if (__isAdminRoute) {
+          document.documentElement.classList.add('is-admin-host');
+          var __robotsMeta = document.createElement('meta');
+          __robotsMeta.name = 'robots';
+          __robotsMeta.content = 'noindex, nofollow, noarchive';
+          document.head.appendChild(__robotsMeta);
+        }
       }
     </script>
     <style>

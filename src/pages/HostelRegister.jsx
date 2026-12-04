@@ -40,6 +40,7 @@ export default function HostelRegister() {
             </Link>
             <a
               href="https://admin.vidyagroups.in/?module=hostel"
+              rel="nofollow noopener noreferrer"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',

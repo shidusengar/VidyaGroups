@@ -419,7 +419,11 @@ export default function Hostel() {
                 <Link to="/hostel-register" className="lms-btn lms-btn-outline lms-btn-sm">
                   Full Hostel Portal ↗
                 </Link>
-                <a href="https://admin.vidyagroups.in/?module=hostel" className="lms-btn lms-btn-outline lms-btn-sm">
+                <a
+                  href="https://admin.vidyagroups.in/?module=hostel"
+                  rel="nofollow noopener noreferrer"
+                  className="lms-btn lms-btn-outline lms-btn-sm"
+                >
                   <ShieldCheck size={14} /> Warden Dashboard
                 </a>
                 <Link to="/hostel-near-abes-college" style={{ fontSize: 12, fontWeight: 600, color: 'var(--hostel-color)', textDecoration: 'underline' }}>Hostel near ABES</Link>

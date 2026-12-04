@@ -1,8 +1,11 @@
 User-agent: *
 Allow: /
 Disallow: /library-admin
+Disallow: /hostel-admin
 Disallow: /library-qr-card
 Disallow: /library-qr-card.html
+Disallow: /hostel-qr-card
+Disallow: /hostel-qr-card.html
 
 User-agent: OAI-SearchBot
 Allow: /
