@@ -8,6 +8,7 @@ import {
   diffDaysISO,
   formatDateDisplay,
   formatWhatsAppPhone,
+  getISTDateKey,
   getLibraryAdminToken,
   getTodayISO,
 } from './libraryStore';
@@ -686,18 +687,20 @@ export async function syncHostelPublicOccupancy(
 }
 
 export async function writeHostelAuditLog(action, summary, meta = {}) {
+  const nowISO = new Date().toISOString();
   const entry = {
     id: generateId('haudit'),
     action: String(action || 'action'),
     summary: String(summary || ''),
     meta,
     adminEmail: ALLOWED_ADMIN_EMAIL,
-    createdAt: new Date().toISOString(),
+    dateKey: getISTDateKey(nowISO),
+    createdAt: nowISO,
   };
 
   if (!isFirebaseConfigured() || !firestoreHostelReady) {
     const prev = readLocalList(STORAGE_AUDIT_KEY, []);
-    writeLocalList(STORAGE_AUDIT_KEY, [entry, ...prev].slice(0, 100));
+    writeLocalList(STORAGE_AUDIT_KEY, [entry, ...prev].slice(0, 2000));
     return entry;
   }
 

@@ -36,6 +36,7 @@ import {
   X,
 } from 'lucide-react';
 import AdminDevicesCard from '../components/AdminDevicesCard';
+import AuditLogArchivePanel from '../components/AuditLogArchivePanel';
 import KycImage from '../components/KycImage';
 import VidyaLogo from '../components/Logo';
 import PaginationBar from '../components/PaginationBar';
@@ -54,8 +55,8 @@ import {
   createWalkInStudent,
   exportStudentsToCSV,
   findPlan,
-  formatAuditDateTimeIST,
   formatDateDisplay,
+  getISTDateKey,
   getLibraryAdminToken,
   getSeatLabels,
   getShiftPlanPrice,
@@ -180,6 +181,11 @@ export default function LibraryAdmin({ embedded = false }) {
   }, [isAuthenticated, embedded]);
 
   const { students, settings, metrics, auditLogs = [], mode } = storeState;
+
+  const todayAuditCount = useMemo(() => {
+    const tk = getISTDateKey();
+    return auditLogs.filter((l) => (l.dateKey || getISTDateKey(l.createdAt)) === tk).length;
+  }, [auditLogs]);
 
   const showToast = (msg) => {
     setToastMsg(msg);
@@ -777,7 +783,7 @@ export default function LibraryAdmin({ embedded = false }) {
                 className={`lms-tab ${activeTab === 'audit' ? 'active' : ''}`}
                 onClick={() => setActiveTab('audit')}
               >
-                <ShieldCheck size={16} /> Security &amp; Audit ({auditLogs.length})
+                <ShieldCheck size={16} /> Security &amp; Audit ({todayAuditCount} Today)
               </button>
             </div>
 
@@ -1425,48 +1431,12 @@ export default function LibraryAdmin({ embedded = false }) {
                   ))}
                 </div>
                 <AdminDevicesCard onNotify={showToast} />
-                {auditLogs.length === 0 ? (
-                  <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                    No audit actions logged yet in this database. Admin approvals, renewals, edits, and settings updates appear here automatically.
-                  </p>
-                ) : (
-                  <div className="lms-table-wrap">
-                    <table className="lms-table">
-                      <thead>
-                        <tr>
-                          <th>Timestamp (IST)</th>
-                          <th>Action</th>
-                          <th>Summary</th>
-                          <th>Admin</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {auditLogs.map((log) => {
-                          const isAlertAction =
-                            log.action === 'device_evicted' || log.action === 'device_revoked';
-                          return (
-                            <tr key={log.id}>
-                              <td style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
-                                {formatAuditDateTimeIST(log.createdAt)}
-                              </td>
-                              <td>
-                                <span
-                                  className={`lms-badge ${
-                                    isAlertAction ? 'lms-badge-overdue' : 'lms-badge-pending'
-                                  }`}
-                                >
-                                  {log.action}
-                                </span>
-                              </td>
-                              <td style={{ fontSize: 13 }}>{log.summary}</td>
-                              <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>{log.adminEmail}</td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                <AuditLogArchivePanel
+                  liveLogs={auditLogs}
+                  collectionName="library_audit_logs"
+                  moduleLabel="Vidya Library"
+                  accentColor="var(--library-color)"
+                />
               </div>
             )}
           </>

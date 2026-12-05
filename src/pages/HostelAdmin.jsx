@@ -34,6 +34,7 @@ import {
   Zap,
 } from 'lucide-react';
 import AdminDevicesCard from '../components/AdminDevicesCard';
+import AuditLogArchivePanel from '../components/AuditLogArchivePanel';
 import KycImage from '../components/KycImage';
 import PaginationBar from '../components/PaginationBar';
 import StudentKycUploadGrid from '../components/StudentKycUploadGrid';
@@ -76,8 +77,8 @@ import {
 import {
   ALLOWED_ADMIN_EMAIL,
   changeLibraryAdminPassword,
-  formatAuditDateTimeIST,
   formatDateDisplay,
+  getISTDateKey,
   getTodayISO,
   signOutLibraryAdmin,
   subscribeLibraryAuth,
@@ -224,6 +225,11 @@ export default function HostelAdmin({ embedded = false }) {
     const start = (safeRemPage - 1) * REM_PAGE_SIZE;
     return reminderQueue.slice(start, start + REM_PAGE_SIZE);
   }, [reminderQueue, safeRemPage]);
+
+  const todayAuditCount = useMemo(() => {
+    const tk = getISTDateKey();
+    return auditLogs.filter((l) => (l.dateKey || getISTDateKey(l.createdAt)) === tk).length;
+  }, [auditLogs]);
 
   const floorNumbers = useMemo(
     () => Array.from(new Set(rooms.map((r) => Number(r.floor) || 1))).sort((a, b) => a - b),
@@ -452,7 +458,7 @@ export default function HostelAdmin({ embedded = false }) {
             <Wallet size={15} /> Accounts &amp; P&amp;L
           </button>
           <button type="button" className={`lms-tab ${activeTab === 'audit' ? 'active hms-tab-active' : ''}`} onClick={() => setActiveTab('audit')}>
-            <ShieldCheck size={15} /> Security &amp; Audit ({auditLogs.length})
+            <ShieldCheck size={15} /> Security &amp; Audit ({todayAuditCount} Today)
           </button>
           <button type="button" className={`lms-tab ${activeTab === 'settings' ? 'active hms-tab-active' : ''}`} onClick={() => setActiveTab('settings')}>
             <Settings size={15} /> Hostel Settings
@@ -980,34 +986,12 @@ export default function HostelAdmin({ embedded = false }) {
               ))}
             </div>
             <AdminDevicesCard onNotify={showToast} />
-            {auditLogs.length === 0 ? (
-              <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>No audit events logged yet.</p>
-            ) : (
-              <div className="lms-table-wrap">
-                <table className="lms-table">
-                  <thead>
-                    <tr>
-                      <th>Time (IST)</th>
-                      <th>Action</th>
-                      <th>Details</th>
-                      <th>Admin</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {auditLogs.map((log) => (
-                      <tr key={log.id}>
-                        <td style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
-                          {formatAuditDateTimeIST(log.createdAt)}
-                        </td>
-                        <td><span className="lms-badge lms-badge-pending">{log.action}</span></td>
-                        <td style={{ fontSize: 13 }}>{log.summary}</td>
-                        <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>{log.adminEmail}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            <AuditLogArchivePanel
+              liveLogs={auditLogs}
+              collectionName="hostel_audit_logs"
+              moduleLabel="Vidya Boys Hostel"
+              accentColor="var(--hostel-color)"
+            />
           </div>
         )}
 

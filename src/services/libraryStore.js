@@ -189,6 +189,29 @@ export function formatDateDisplay(iso) {
   });
 }
 
+export function getISTDateKey(isoOrDate = new Date()) {
+  const parsed = isoOrDate instanceof Date ? isoOrDate : new Date(isoOrDate);
+  if (Number.isNaN(parsed.getTime())) return getTodayISO();
+  try {
+    return parsed.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  } catch {
+    return getTodayISO();
+  }
+}
+
+export function getISTDayUtcRange(dateKey) {
+  const cleanKey = /^\d{4}-\d{2}-\d{2}$/.test(String(dateKey || ''))
+    ? String(dateKey)
+    : getISTDateKey();
+  const start = new Date(`${cleanKey}T00:00:00.000+05:30`);
+  const end = new Date(`${cleanKey}T23:59:59.999+05:30`);
+  return {
+    dateKey: cleanKey,
+    startIso: start.toISOString(),
+    endIso: end.toISOString(),
+  };
+}
+
 export function formatAuditDateTimeIST(isoString) {
   if (!isoString || typeof isoString !== 'string') return '—';
   const parsed = new Date(isoString);
@@ -747,7 +770,7 @@ function readLocalAuditLogs() {
 function writeLocalAuditLogs(logs) {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(STORAGE_AUDIT_KEY, JSON.stringify(logs.slice(0, 100)));
+    window.localStorage.setItem(STORAGE_AUDIT_KEY, JSON.stringify(logs.slice(0, 2000)));
     window.dispatchEvent(new CustomEvent(LOCAL_EVENT_NAME));
   } catch {
     // ignore storage quota errors on audit log
@@ -779,18 +802,20 @@ function buildSnapshot(
 }
 
 export async function writeLibraryAuditLog(action, summary, meta = {}) {
+  const nowISO = new Date().toISOString();
   const entry = {
     id: generateId(),
     action: String(action || 'action'),
     summary: String(summary || ''),
     meta,
     adminEmail: ALLOWED_ADMIN_EMAIL,
-    createdAt: new Date().toISOString(),
+    dateKey: getISTDateKey(nowISO),
+    createdAt: nowISO,
   };
 
   if (!isFirebaseConfigured() || !firestoreReady) {
     const prev = readLocalAuditLogs();
-    writeLocalAuditLogs([entry, ...prev].slice(0, 100));
+    writeLocalAuditLogs([entry, ...prev].slice(0, 2000));
     return entry;
   }
 
@@ -808,6 +833,111 @@ export async function writeLibraryAuditLog(action, summary, meta = {}) {
     // Audit logging should never crash primary admin mutation
   }
   return entry;
+}
+
+export async function fetchOlderAuditLogs({
+  collectionName = 'library_audit_logs',
+  beforeCreatedAt,
+  pageSize = 100,
+} = {}) {
+  const safeCollection =
+    collectionName === 'hostel_audit_logs' ? 'hostel_audit_logs' : 'library_audit_logs';
+  if (!beforeCreatedAt) return { logs: [], hasMore: false };
+
+  if (!isFirebaseConfigured()) {
+    const key = safeCollection === 'hostel_audit_logs' ? 'vidya_hms_audit_v1' : STORAGE_AUDIT_KEY;
+    try {
+      const raw = window.localStorage.getItem(key);
+      const all = raw ? JSON.parse(raw) : [];
+      const older = (Array.isArray(all) ? all : []).filter(
+        (l) => String(l.createdAt || '') < String(beforeCreatedAt)
+      );
+      return {
+        logs: older.slice(0, pageSize),
+        hasMore: older.length > pageSize,
+      };
+    } catch {
+      return { logs: [], hasMore: false };
+    }
+  }
+
+  const services = await getFirebaseServices();
+  if (!services) return { logs: [], hasMore: false };
+  const { db, firestoreModule } = services;
+  const q = firestoreModule.query(
+    firestoreModule.collection(db, safeCollection),
+    firestoreModule.where('createdAt', '<', beforeCreatedAt),
+    firestoreModule.orderBy('createdAt', 'desc'),
+    firestoreModule.limit(pageSize)
+  );
+  const snap = await firestoreModule.getDocs(q);
+  const logs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  return { logs, hasMore: snap.docs.length >= pageSize };
+}
+
+export async function fetchAuditLogsByISTDate({
+  collectionName = 'library_audit_logs',
+  dateKey,
+} = {}) {
+  const safeCollection =
+    collectionName === 'hostel_audit_logs' ? 'hostel_audit_logs' : 'library_audit_logs';
+  const { startIso, endIso, dateKey: cleanKey } = getISTDayUtcRange(dateKey);
+
+  if (!isFirebaseConfigured()) {
+    const key = safeCollection === 'hostel_audit_logs' ? 'vidya_hms_audit_v1' : STORAGE_AUDIT_KEY;
+    try {
+      const raw = window.localStorage.getItem(key);
+      const all = raw ? JSON.parse(raw) : [];
+      return (Array.isArray(all) ? all : []).filter(
+        (l) => (l.dateKey || getISTDateKey(l.createdAt)) === cleanKey
+      );
+    } catch {
+      return [];
+    }
+  }
+
+  const services = await getFirebaseServices();
+  if (!services) return [];
+  const { db, firestoreModule } = services;
+  const q = firestoreModule.query(
+    firestoreModule.collection(db, safeCollection),
+    firestoreModule.where('createdAt', '>=', startIso),
+    firestoreModule.where('createdAt', '<=', endIso),
+    firestoreModule.orderBy('createdAt', 'desc'),
+    firestoreModule.limit(500)
+  );
+  const snap = await firestoreModule.getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+export function exportAuditLogsToCSV(logs = [], filenamePrefix = 'vidya-audit-log') {
+  if (typeof window === 'undefined') return;
+  const headers = ['Timestamp (IST)', 'Date (IST)', 'Action', 'Summary', 'Admin'];
+  const escapeCSV = (val) => {
+    const rawStr = String(val ?? '');
+    const safeStr = /^[=+\-@\t\r]/.test(rawStr) ? `'${rawStr}` : rawStr;
+    if (safeStr.includes(',') || safeStr.includes('"') || safeStr.includes('\n')) {
+      return `"${safeStr.replaceAll('"', '""')}"`;
+    }
+    return safeStr;
+  };
+  const rows = logs.map((log) => [
+    formatAuditDateTimeIST(log.createdAt),
+    log.dateKey || getISTDateKey(log.createdAt),
+    log.action || '',
+    log.summary || '',
+    log.adminEmail || '',
+  ]);
+  const csv = [headers, ...rows].map((row) => row.map(escapeCSV).join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${filenamePrefix}-${getISTDateKey()}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 }
 
 export async function syncLibraryPublicOccupancy(studentsList = null, settingsInput = null) {
@@ -2239,13 +2369,15 @@ function getCurrentDeviceLabel() {
 async function writeDirectSessionAuditLog(services, action, summary, meta = {}) {
   try {
     const { db, firestoreModule } = services;
+    const nowISO = new Date().toISOString();
     const entry = {
       id: generateId(),
       action,
       summary,
       meta,
       adminEmail: ALLOWED_ADMIN_EMAIL,
-      createdAt: new Date().toISOString(),
+      dateKey: getISTDateKey(nowISO),
+      createdAt: nowISO,
     };
     await firestoreModule.setDoc(
       firestoreModule.doc(db, 'library_audit_logs', entry.id),
