@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Camera, CheckCircle2, CreditCard, Trash2, Upload, User } from 'lucide-react';
+import CameraCaptureModal from './CameraCaptureModal';
 import KycImage from './KycImage';
 import { KYC_PHOTO_SLOTS, uploadKycOrProofImage } from '../utils/imageUpload';
 
@@ -22,15 +23,14 @@ export default function StudentKycUploadGrid({
   idPrefix = 'lms-kyc-input',
   accentColor = 'var(--library-color)',
   title = 'Student Photo & Aadhaar Card (Both Sides)',
-  subtitle = 'Upload student face photo + Aadhaar Front & Back for identity verification.',
+  subtitle = 'Capture directly with camera or upload saved photo & Aadhaar Front/Back.',
 }) {
   const [busyField, setBusyField] = useState('');
+  const [cameraSlot, setCameraSlot] = useState(null);
+  const nativeCameraRefs = useRef({});
 
-  const handleFilePick = async (slot, e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
+  const processImageFile = async (slot, file) => {
     if (!file) return;
-
     if (onError) onError('');
     setBusyField(slot.field);
     try {
@@ -43,6 +43,21 @@ export default function StudentKycUploadGrid({
     } finally {
       setBusyField('');
     }
+  };
+
+  const handleFilePick = async (slot, e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    await processImageFile(slot, file);
+  };
+
+  const handleOpenCamera = (slot) => {
+    if (onError) onError('');
+    if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
+      setCameraSlot(slot);
+      return;
+    }
+    nativeCameraRefs.current[slot.field]?.click();
   };
 
   return (
@@ -67,6 +82,7 @@ export default function StudentKycUploadGrid({
           const displaySrc = previews[slot.field] || storedVal;
           const isBusy = busyField === slot.field;
           const inputId = `${idPrefix}-${slot.field}`;
+          const camInputId = `${idPrefix}-cam-${slot.field}`;
 
           return (
             <div
@@ -97,12 +113,38 @@ export default function StudentKycUploadGrid({
               </div>
 
               <div className="lms-kyc-actions">
+                <button
+                  type="button"
+                  className="lms-btn lms-btn-outline lms-btn-sm lms-kyc-cam-btn"
+                  disabled={Boolean(busyField)}
+                  onClick={() => handleOpenCamera(slot)}
+                  title={`Capture ${slot.shortLabel} with camera`}
+                >
+                  <Camera size={13} />
+                  {isBusy ? 'Saving...' : 'Camera'}
+                </button>
+
+                <input
+                  id={camInputId}
+                  name={`${scope}-cam-${slot.field}`}
+                  ref={(el) => {
+                    nativeCameraRefs.current[slot.field] = el;
+                  }}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  disabled={Boolean(busyField)}
+                  onChange={(e) => handleFilePick(slot, e)}
+                  style={{ display: 'none' }}
+                />
+
                 <label
                   htmlFor={inputId}
                   className="lms-btn lms-btn-outline lms-btn-sm lms-kyc-upload-btn"
+                  title={`Upload ${slot.shortLabel} from device`}
                 >
                   <Upload size={13} />
-                  {isBusy ? 'Uploading...' : displaySrc ? 'Change' : 'Upload Photo'}
+                  {isBusy ? 'Uploading...' : displaySrc ? 'Change' : 'Upload'}
                   <input
                     id={inputId}
                     name={`${scope}-${slot.field}`}
@@ -131,6 +173,23 @@ export default function StudentKycUploadGrid({
           );
         })}
       </div>
+
+      {cameraSlot && (
+        <CameraCaptureModal
+          slot={cameraSlot}
+          onClose={() => setCameraSlot(null)}
+          onFallbackNative={() => {
+            const target = cameraSlot;
+            setCameraSlot(null);
+            nativeCameraRefs.current[target.field]?.click();
+          }}
+          onCaptured={async (file) => {
+            const target = cameraSlot;
+            setCameraSlot(null);
+            await processImageFile(target, file);
+          }}
+        />
+      )}
     </div>
   );
 }

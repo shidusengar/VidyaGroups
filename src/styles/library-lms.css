@@ -1255,13 +1255,95 @@
 .lms-kyc-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
+.lms-kyc-cam-btn,
 .lms-kyc-upload-btn {
-  flex: 1;
+  flex: 1 1 82px;
   justify-content: center;
   cursor: pointer;
+}
+
+.lms-id-photo-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: 100%;
+}
+
+.lms-cam-modal {
+  max-width: 500px;
+}
+
+.lms-cam-stage {
+  position: relative;
+  width: 100%;
+  background: #0f172a;
+  border-radius: 12px;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lms-cam-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.lms-cam-guide {
+  position: absolute;
+  pointer-events: none;
+  border: 2px dashed rgba(255, 255, 255, 0.78);
+  box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.28);
+  border-radius: 12px;
+}
+
+.lms-cam-guide.portrait {
+  width: 54%;
+  height: 78%;
+  border-radius: 999px;
+}
+
+.lms-cam-guide.card {
+  width: 82%;
+  height: 66%;
+}
+
+.lms-cam-loading {
+  position: absolute;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  background: rgba(15, 23, 42, 0.7);
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+
+.lms-cam-error-box {
+  color: #ffffff;
+  text-align: center;
+  padding: 24px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.lms-cam-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
 }
 
 .lms-avatar-btn {

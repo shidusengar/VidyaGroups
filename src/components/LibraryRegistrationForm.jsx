@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Armchair,
@@ -16,6 +16,7 @@ import {
   Upload,
   UserPlus,
 } from 'lucide-react';
+import CameraCaptureModal from './CameraCaptureModal';
 import VidyaLogo from './Logo';
 import StudentKycUploadGrid from './StudentKycUploadGrid';
 import {
@@ -135,6 +136,8 @@ export default function LibraryRegistrationForm({
   const [showSeatGrid, setShowSeatGrid] = useState(!compact);
   const [submittedPass, setSubmittedPass] = useState(null);
   const [idCardPhoto, setIdCardPhoto] = useState('');
+  const [idCameraOpen, setIdCameraOpen] = useState(false);
+  const idCamNativeRef = useRef(null);
   const [kycPreviews, setKycPreviews] = useState({
     studentPhoto: '',
     aadhaarFrontPhoto: '',
@@ -335,9 +338,7 @@ export default function LibraryRegistrationForm({
     }
   };
 
-  const handleIdPhotoUpload = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
+  const applyIdCardPhotoFile = async (file) => {
     if (!file) return;
     setError('');
     try {
@@ -350,6 +351,12 @@ export default function LibraryRegistrationForm({
     } catch (err) {
       setError(err?.message || 'Could not load photo for ID card.');
     }
+  };
+
+  const handleIdPhotoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    await applyIdCardPhotoFile(file);
   };
 
   const resetForm = () => {
@@ -1283,20 +1290,56 @@ export default function LibraryRegistrationForm({
                       </>
                     )}
                   </div>
-                  <label htmlFor="reg-idcard-photo" className="lms-id-photo-btn lms-no-print">
-                    <Camera size={12} />{' '}
-                    {idCardPhoto || kycPreviews.studentPhoto || submittedPass.studentPhoto
-                      ? 'Change Photo'
-                      : 'Add Photo'}
+                  <div className="lms-id-photo-actions lms-no-print">
+                    <button
+                      type="button"
+                      className="lms-id-photo-btn"
+                      onClick={() => {
+                        if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
+                          setIdCameraOpen(true);
+                        } else {
+                          idCamNativeRef.current?.click();
+                        }
+                      }}
+                    >
+                      <Camera size={12} /> Camera
+                    </button>
                     <input
-                      id="reg-idcard-photo"
-                      name="idCardPhoto"
+                      id="reg-idcard-cam"
+                      name="idCardCamPhoto"
+                      ref={idCamNativeRef}
                       type="file"
                       accept="image/*"
+                      capture="user"
                       onChange={handleIdPhotoUpload}
                       style={{ display: 'none' }}
                     />
-                  </label>
+                    <label htmlFor="reg-idcard-photo" className="lms-id-photo-btn">
+                      <Upload size={12} /> Upload
+                      <input
+                        id="reg-idcard-photo"
+                        name="idCardPhoto"
+                        type="file"
+                        accept="image/*"
+                        onChange={handleIdPhotoUpload}
+                        style={{ display: 'none' }}
+                      />
+                    </label>
+                  </div>
+                  {idCameraOpen && (
+                    <CameraCaptureModal
+                      slot={{ field: 'idCardPhoto', label: 'ID Card Photo', aspect: 'portrait' }}
+                      onClose={() => setIdCameraOpen(false)}
+                      onFallbackNative={() => {
+                        setIdCameraOpen(false);
+                        idCamNativeRef.current?.click();
+                      }}
+                      onCaptured={async (file) => {
+                        setIdCameraOpen(false);
+                        await applyIdCardPhotoFile(file);
+                      }}
+                    />
+                  )}
                   <div className="lms-id-seat-badge">
                     {submittedPass.seatNumber ? `SEAT: ${submittedPass.seatNumber}` : 'COUNTER SEAT'}
                   </div>
