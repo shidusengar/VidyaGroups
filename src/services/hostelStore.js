@@ -137,6 +137,52 @@ export const DEFAULT_HOSTEL_SETTINGS = {
   ].join('\n'),
 };
 
+export const HOSTEL_BUILDINGS = ['PG 1', 'PG 2'];
+
+export function normalizeFloorNumber(val, fallback = 1) {
+  if (val === 0 || val === '0') return 0;
+  const n = Number(val);
+  if (Number.isFinite(n) && n >= 0) return Math.floor(n);
+  return fallback;
+}
+
+export function formatFloorLabel(floor) {
+  const n = normalizeFloorNumber(floor, 0);
+  if (n === 0) return 'Ground Floor';
+  if (n === 1) return '1st Floor';
+  if (n === 2) return '2nd Floor';
+  if (n === 3) return '3rd Floor';
+  if (n === 4) return '4th Floor';
+  if (n === 5) return '5th Floor';
+  return `Floor ${n}`;
+}
+
+export function sortHostelRooms(list = []) {
+  return [...list].sort((a, b) => {
+    const ba = String(a.building || 'PG 1');
+    const bb = String(b.building || 'PG 1');
+    const ia = HOSTEL_BUILDINGS.indexOf(ba);
+    const ib = HOSTEL_BUILDINGS.indexOf(bb);
+    if (ia !== ib) {
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      return ba.localeCompare(bb, undefined, { numeric: true });
+    }
+    const fa = normalizeFloorNumber(a.floor, 0);
+    const fb = normalizeFloorNumber(b.floor, 0);
+    if (fa !== fb) return fa - fb;
+    return String(a.roomNumber || '').localeCompare(String(b.roomNumber || ''), undefined, {
+      numeric: true,
+    });
+  });
+}
+
+function isLegacyStarterRoomsOnly(roomsList) {
+  if (!Array.isArray(roomsList) || roomsList.length === 0) return false;
+  return roomsList.every(
+    (r) => !r.building && /^room-[123]0[1-6]$/.test(String(r.id || ''))
+  );
+}
+
 export function buildRoomBedLabels(roomNumber, roomType = 'double') {
   const num = String(roomNumber || '101').trim();
   const count = ROOM_TYPES[roomType]?.beds || 2;
@@ -145,37 +191,148 @@ export function buildRoomBedLabels(roomNumber, roomType = 'double') {
 }
 
 function buildStarterRooms() {
-  const specs = [
-    [1, '101', 'single', 'ac'],
-    [1, '102', 'double', 'none'],
-    [1, '103', 'double', 'cooler'],
-    [1, '104', 'double', 'ac'],
-    [1, '105', 'triple', 'none'],
-    [1, '106', 'triple', 'cooler'],
-    [2, '201', 'single', 'cooler'],
-    [2, '202', 'double', 'none'],
-    [2, '203', 'double', 'ac'],
-    [2, '204', 'double', 'none'],
-    [2, '205', 'triple', 'none'],
-    [2, '206', 'triple', 'ac'],
-    [3, '301', 'single', 'none'],
-    [3, '302', 'double', 'cooler'],
-    [3, '303', 'double', 'none'],
-    [3, '304', 'double', 'ac'],
-    [3, '305', 'triple', 'none'],
-    [3, '306', 'triple', 'cooler'],
-  ];
-  return specs.map(([floor, roomNumber, roomType, coolingType]) => ({
-    id: `room-${roomNumber}`,
+  const rooms = [];
+
+  const pushRoom = ({
+    id,
+    building,
     floor,
     roomNumber,
+    displayLabel,
+    unitLabel = '',
     roomType,
-    coolingType,
-    bedLabels: buildRoomBedLabels(roomNumber, roomType),
-    status: 'available',
-    lastMeterReading: 1200 + Number(roomNumber),
-    notes: '',
-  }));
+    hasBalcony = false,
+    lastMeterReading = 1000,
+    notes = '',
+  }) => {
+    rooms.push({
+      id,
+      building,
+      floor,
+      roomNumber,
+      displayLabel,
+      unitLabel,
+      hasBalcony,
+      roomType,
+      coolingType: 'none',
+      bedLabels: buildRoomBedLabels(roomNumber, roomType),
+      status: 'available',
+      lastMeterReading,
+      notes,
+    });
+  };
+
+  // ── PG 1 (13 Rooms · 24 Beds) ──────────────────────────────────────────────
+  // 1st Floor: 101–104 (2-seater), 105 (1-seater)
+  for (const num of [101, 102, 103, 104]) {
+    pushRoom({
+      id: `pg1-${num}`,
+      building: 'PG 1',
+      floor: 1,
+      roomNumber: `PG1-${num}`,
+      displayLabel: `Room ${num}`,
+      roomType: 'double',
+      lastMeterReading: 1000,
+      notes: 'Attached washroom, study table, chair, WiFi, sharing washing machine',
+    });
+  }
+  pushRoom({
+    id: 'pg1-105',
+    building: 'PG 1',
+    floor: 1,
+    roomNumber: 'PG1-105',
+    displayLabel: 'Room 105',
+    roomType: 'single',
+    lastMeterReading: 1000,
+    notes: 'Single room · Attached washroom, study table, chair, WiFi, sharing washing machine',
+  });
+
+  // 2nd Floor: 201–204 (2-seater), 205 (1-seater)
+  for (const num of [201, 202, 203, 204]) {
+    pushRoom({
+      id: `pg1-${num}`,
+      building: 'PG 1',
+      floor: 2,
+      roomNumber: `PG1-${num}`,
+      displayLabel: `Room ${num}`,
+      roomType: 'double',
+      lastMeterReading: 1000,
+      notes: 'Attached washroom, study table, chair, WiFi, sharing washing machine',
+    });
+  }
+  pushRoom({
+    id: 'pg1-205',
+    building: 'PG 1',
+    floor: 2,
+    roomNumber: 'PG1-205',
+    displayLabel: 'Room 205',
+    roomType: 'single',
+    lastMeterReading: 1000,
+    notes: 'Single room · Attached washroom, study table, chair, WiFi, sharing washing machine',
+  });
+
+  // 3rd Floor: 301–303 (2-seater)
+  for (const num of [301, 302, 303]) {
+    pushRoom({
+      id: `pg1-${num}`,
+      building: 'PG 1',
+      floor: 3,
+      roomNumber: `PG1-${num}`,
+      displayLabel: `Room ${num}`,
+      roomType: 'double',
+      lastMeterReading: 1000,
+      notes: 'Attached washroom, study table, chair, WiFi, sharing washing machine',
+    });
+  }
+
+  // ── PG 2 (18 Rooms · 36 Beds) ──────────────────────────────────────────────
+  // Ground Floor: 101–104 (2-seater)
+  for (const num of [101, 102, 103, 104]) {
+    pushRoom({
+      id: `pg2-${num}`,
+      building: 'PG 2',
+      floor: 0,
+      roomNumber: `PG2-${num}`,
+      displayLabel: `Room ${num}`,
+      roomType: 'double',
+      lastMeterReading: 1000,
+      notes: 'Ground floor · Attached washroom, study table, chair, WiFi, sharing washing machine',
+    });
+  }
+
+  // 1st to 4th Floor: 4 flats (1 flat per floor × 2 rooms × 2 beds)
+  for (const fl of [1, 2, 3, 4]) {
+    for (const rm of [1, 2]) {
+      pushRoom({
+        id: `pg2-f${fl}-r${rm}`,
+        building: 'PG 2',
+        floor: fl,
+        roomNumber: `PG2-F${fl}-R${rm}`,
+        displayLabel: `Flat ${fl} · Room ${rm}`,
+        unitLabel: `Flat ${fl}`,
+        roomType: 'double',
+        lastMeterReading: 1000,
+        notes: `2-room flat (Flat ${fl}) · Attached washroom, study table, chair, WiFi, sharing washing machine`,
+      });
+    }
+  }
+
+  // 5th Floor: 6 Balcony rooms (2-seater each)
+  for (const num of [501, 502, 503, 504, 505, 506]) {
+    pushRoom({
+      id: `pg2-${num}`,
+      building: 'PG 2',
+      floor: 5,
+      roomNumber: `PG2-${num}`,
+      displayLabel: `Room ${num}`,
+      roomType: 'double',
+      hasBalcony: true,
+      lastMeterReading: 1000,
+      notes: 'Balcony room · Attached washroom, study table, chair, WiFi, sharing washing machine',
+    });
+  }
+
+  return sortHostelRooms(rooms);
 }
 
 export const DEFAULT_HOSTEL_ROOMS = buildStarterRooms();
@@ -608,6 +765,12 @@ function ensureLocalInitialized() {
       window.localStorage.setItem(STORAGE_EXPENSES_KEY, JSON.stringify([]));
       window.localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(DEFAULT_HOSTEL_SETTINGS));
       window.localStorage.setItem(STORAGE_INIT_KEY, '1');
+    } else {
+      const existingRooms = readLocalList(STORAGE_ROOMS_KEY, []);
+      const existingResidents = readLocalList(STORAGE_RESIDENTS_KEY, []);
+      if (isLegacyStarterRoomsOnly(existingRooms) && existingResidents.length === 0) {
+        window.localStorage.setItem(STORAGE_ROOMS_KEY, JSON.stringify(DEFAULT_HOSTEL_ROOMS));
+      }
     }
   } catch {
     // ignore storage errors
@@ -618,12 +781,17 @@ let firestoreHostelReady = false;
 
 function buildPublicRoomsPayload(roomsList, occupiedSet, settings) {
   const merged = mergeHostelSettings(settings);
+  const sortedRooms = sortHostelRooms(roomsList);
   return {
     occupiedBeds: Array.from(occupiedSet).sort(),
-    rooms: roomsList.map((r) => ({
+    rooms: sortedRooms.map((r) => ({
       id: r.id,
-      floor: Number(r.floor) || 1,
+      building: String(r.building || 'PG 1'),
+      floor: normalizeFloorNumber(r.floor, 1),
       roomNumber: String(r.roomNumber),
+      displayLabel: String(r.displayLabel || `Room ${r.roomNumber}`),
+      unitLabel: String(r.unitLabel || ''),
+      hasBalcony: Boolean(r.hasBalcony),
       roomType: r.roomType || 'double',
       coolingType: r.coolingType || 'none',
       status: r.status || 'available',
@@ -631,7 +799,7 @@ function buildPublicRoomsPayload(roomsList, occupiedSet, settings) {
         ? r.bedLabels
         : buildRoomBedLabels(r.roomNumber, r.roomType),
     })),
-    totalBeds: roomsList.reduce(
+    totalBeds: sortedRooms.reduce(
       (sum, r) =>
         r.status === 'maintenance'
           ? sum
@@ -764,13 +932,25 @@ export function subscribePublicHostelStore(listener) {
     for (const bed of latestOccupancy.occupiedBeds || []) {
       if (bed) occupiedBeds[bed] = true;
     }
-    const rooms =
+    const occList = Array.isArray(latestOccupancy.occupiedBeds)
+      ? latestOccupancy.occupiedBeds
+      : [];
+    const rawRooms =
       Array.isArray(latestOccupancy.rooms) && latestOccupancy.rooms.length > 0
         ? latestOccupancy.rooms
         : DEFAULT_HOSTEL_ROOMS;
+    const rooms =
+      isLegacyStarterRoomsOnly(rawRooms) && occList.length === 0
+        ? DEFAULT_HOSTEL_ROOMS
+        : sortHostelRooms(rawRooms);
     const totalBeds =
-      Number(latestOccupancy.totalBeds) ||
-      rooms.reduce((sum, r) => sum + (Array.isArray(r.bedLabels) ? r.bedLabels.length : 2), 0);
+      rooms === DEFAULT_HOSTEL_ROOMS
+        ? DEFAULT_HOSTEL_ROOMS.reduce(
+            (sum, r) => sum + (Array.isArray(r.bedLabels) ? r.bedLabels.length : 2),
+            0
+          )
+        : Number(latestOccupancy.totalBeds) ||
+          rooms.reduce((sum, r) => sum + (Array.isArray(r.bedLabels) ? r.bedLabels.length : 2), 0);
     listener({
       settings: merged,
       rooms,
@@ -968,6 +1148,10 @@ export function subscribeHostelStore(listener) {
           async (snap) => {
             if (!active) return;
             firestoreHostelReady = true;
+            const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            const activeLegacyOccupied = latestResidents.some(
+              (r) => r.lifecycleStatus !== 'left' && /^(10|20|30)[1-6]-/.test(String(r.bedLabel || ''))
+            );
             if (snap.empty && !seededRooms) {
               seededRooms = true;
               latestRooms = DEFAULT_HOSTEL_ROOMS;
@@ -978,10 +1162,22 @@ export function subscribeHostelStore(listener) {
               } catch {
                 // ignore seed error
               }
+            } else if (isLegacyStarterRoomsOnly(docs) && !activeLegacyOccupied && !seededRooms) {
+              seededRooms = true;
+              latestRooms = DEFAULT_HOSTEL_ROOMS;
+              try {
+                await Promise.all(
+                  docs.map((oldRm) => firestoreModule.deleteDoc(doc(db, 'hostel_rooms', oldRm.id)))
+                );
+                await Promise.all(
+                  DEFAULT_HOSTEL_ROOMS.map((rm) => setDoc(doc(db, 'hostel_rooms', rm.id), rm))
+                );
+                await syncHostelPublicOccupancy(latestResidents, DEFAULT_HOSTEL_ROOMS, latestPublicSettings);
+              } catch {
+                // ignore migration error
+              }
             } else if (!snap.empty) {
-              latestRooms = snap.docs
-                .map((d) => ({ id: d.id, ...d.data() }))
-                .sort((a, b) => String(a.roomNumber).localeCompare(String(b.roomNumber)));
+              latestRooms = sortHostelRooms(docs);
             }
             syncOccIfChanged();
             emitAdmin();
@@ -1710,11 +1906,19 @@ export async function removeHostelResident(residentId) {
 export async function saveHostelRoom(roomPayload) {
   const roomNumber = String(roomPayload.roomNumber || '').trim();
   if (!roomNumber) throw new Error('Room number is required.');
+  const building = String(roomPayload.building || 'PG 1').trim() || 'PG 1';
+  const bSlug = building.toLowerCase().replace(/\W+/g, '');
+  const rSlug = roomNumber.toLowerCase().replace(/\W+/g, '-');
   const roomType = ROOM_TYPES[roomPayload.roomType] ? roomPayload.roomType : 'double';
+  const floor = normalizeFloorNumber(roomPayload.floor, 0);
   const room = {
-    id: roomPayload.id || `room-${roomNumber.replace(/\W+/g, '-')}`,
-    floor: Math.max(1, Number(roomPayload.floor) || 1),
+    id: roomPayload.id || `${bSlug}-${rSlug}`,
+    building,
+    floor,
     roomNumber,
+    displayLabel: String(roomPayload.displayLabel || `Room ${roomNumber}`).trim(),
+    unitLabel: String(roomPayload.unitLabel || '').trim(),
+    hasBalcony: Boolean(roomPayload.hasBalcony),
     roomType,
     coolingType: COOLING_OPTIONS[roomPayload.coolingType] ? roomPayload.coolingType : 'none',
     bedLabels:
@@ -1731,7 +1935,7 @@ export async function saveHostelRoom(roomPayload) {
     const idx = list.findIndex((r) => r.id === room.id);
     if (idx >= 0) list[idx] = room;
     else list.push(room);
-    writeLocalList(STORAGE_ROOMS_KEY, list);
+    writeLocalList(STORAGE_ROOMS_KEY, sortHostelRooms(list));
   } else {
     const services = await getFirebaseServices();
     const { db, firestoreModule } = services;
@@ -1739,9 +1943,72 @@ export async function saveHostelRoom(roomPayload) {
       merge: true,
     });
     await syncHostelPublicOccupancy(null, null, null);
-    await writeHostelAuditLog('room_save', `Saved Room ${room.roomNumber} (${room.roomType}, ${room.coolingType})`);
+    await writeHostelAuditLog(
+      'room_save',
+      `Saved ${room.building} ${room.displayLabel} (${room.roomType}, ${room.coolingType})`
+    );
   }
   return room;
+}
+
+export async function syncDefaultPgRooms() {
+  if (!isFirebaseConfigured() || !firestoreHostelReady) {
+    const existingRes = readLocalList(STORAGE_RESIDENTS_KEY, []);
+    const occupiedOld = new Set(
+      existingRes.filter((r) => r.lifecycleStatus !== 'left' && r.roomNumber).map((r) => String(r.roomNumber))
+    );
+    const existingRooms = readLocalList(STORAGE_ROOMS_KEY, []);
+    const byId = new Map();
+    for (const r of existingRooms) {
+      const isLegacy = !r.building && /^room-[123]0[1-6]$/.test(String(r.id || ''));
+      if (isLegacy && !occupiedOld.has(String(r.roomNumber))) continue;
+      byId.set(r.id, r);
+    }
+    for (const defRm of DEFAULT_HOSTEL_ROOMS) {
+      byId.set(defRm.id, { ...(byId.get(defRm.id) || {}), ...defRm });
+    }
+    const mergedList = sortHostelRooms(Array.from(byId.values()));
+    writeLocalList(STORAGE_ROOMS_KEY, mergedList);
+    await writeHostelAuditLog('room_sync', 'Synced official PG 1 (13 rooms) & PG 2 (18 rooms) inventory');
+    return { totalRooms: DEFAULT_HOSTEL_ROOMS.length, totalBeds: 60 };
+  }
+
+  const services = await getFirebaseServices();
+  const { db, firestoreModule } = services;
+  const [roomsSnap, resSnap] = await Promise.all([
+    firestoreModule.getDocs(firestoreModule.collection(db, 'hostel_rooms')),
+    firestoreModule.getDocs(firestoreModule.collection(db, 'hostel_residents')),
+  ]);
+
+  const occupiedRooms = new Set(
+    resSnap.docs
+      .map((d) => d.data())
+      .filter((r) => r.lifecycleStatus !== 'left' && r.roomNumber)
+      .map((r) => String(r.roomNumber))
+  );
+
+  const legacyToRemove = roomsSnap.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .filter(
+      (r) =>
+        !r.building &&
+        /^room-[123]0[1-6]$/.test(String(r.id || '')) &&
+        !occupiedRooms.has(String(r.roomNumber))
+    );
+
+  await Promise.all([
+    ...legacyToRemove.map((r) => firestoreModule.deleteDoc(firestoreModule.doc(db, 'hostel_rooms', r.id))),
+    ...DEFAULT_HOSTEL_ROOMS.map((rm) =>
+      firestoreModule.setDoc(firestoreModule.doc(db, 'hostel_rooms', rm.id), rm, { merge: true })
+    ),
+  ]);
+
+  await syncHostelPublicOccupancy(null, null, null);
+  await writeHostelAuditLog(
+    'room_sync',
+    `Synced PG 1 & PG 2 inventory (${DEFAULT_HOSTEL_ROOMS.length} rooms, 60 beds; removed ${legacyToRemove.length} unoccupied legacy rooms)`
+  );
+  return { totalRooms: DEFAULT_HOSTEL_ROOMS.length, totalBeds: 60 };
 }
 
 export async function deleteHostelRoom(roomId) {

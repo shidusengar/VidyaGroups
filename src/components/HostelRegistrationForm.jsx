@@ -27,11 +27,15 @@ import {
   COOLING_OPTIONS,
   DEFAULT_HOSTEL_ROOMS,
   DEFAULT_HOSTEL_SETTINGS,
+  HOSTEL_BUILDINGS,
   HOSTEL_TICKET_CATEGORIES,
   ROOM_TYPES,
   buildRoomBedLabels,
+  formatFloorLabel,
   getRoomMonthlyBaseRent,
+  normalizeFloorNumber,
   resolveHostelQrImage,
+  sortHostelRooms,
   submitHostelAdmission,
   submitPublicHostelGatePass,
   submitPublicHostelRenewal,
@@ -62,11 +66,13 @@ export default function HostelRegistrationForm({
     settings: DEFAULT_HOSTEL_SETTINGS,
     rooms: DEFAULT_HOSTEL_ROOMS,
     occupiedBeds: {},
-    availableBedsCount: 36,
-    totalBeds: 36,
+    availableBedsCount: 60,
+    totalBeds: 60,
     mode: 'local',
     loading: false,
   });
+
+  const [selectedBuilding, setSelectedBuilding] = useState('PG 1');
 
   const [portalMode, setPortalMode] = useState(defaultMode); // 'admission' | 'renewal' | 'support'
   const [supportKind, setSupportKind] = useState('ticket'); // 'ticket' | 'leave'
@@ -180,16 +186,52 @@ export default function HostelRegistrationForm({
 
   const { settings, rooms, occupiedBeds } = storeState;
 
-  const floorsMap = useMemo(() => {
-    const map = new Map();
+  const pgOpenCounts = useMemo(() => {
+    const counts = { all: 0 };
+    for (const b of HOSTEL_BUILDINGS) counts[b] = 0;
     for (const r of rooms) {
       if (r.status === 'maintenance') continue;
-      const fl = Number(r.floor) || 1;
-      if (!map.has(fl)) map.set(fl, []);
-      map.get(fl).push(r);
+      const b = String(r.building || 'PG 1');
+      if (counts[b] === undefined) counts[b] = 0;
+      const beds = Array.isArray(r.bedLabels)
+        ? r.bedLabels
+        : buildRoomBedLabels(r.roomNumber, r.roomType);
+      const open = beds.filter((bed) => !occupiedBeds[bed]).length;
+      counts[b] += open;
+      counts.all += open;
     }
-    return Array.from(map.entries()).sort((a, b) => a[0] - b[0]);
+    return counts;
+  }, [rooms, occupiedBeds]);
+
+  const availableRoomTypes = useMemo(() => {
+    const hasTriple = rooms.some((r) => r.status !== 'maintenance' && r.roomType === 'triple');
+    return Object.values(ROOM_TYPES).filter((rt) => rt.id !== 'triple' || hasTriple);
   }, [rooms]);
+
+  const floorsMap = useMemo(() => {
+    const sorted = sortHostelRooms(rooms);
+    const map = new Map();
+    for (const r of sorted) {
+      if (r.status === 'maintenance') continue;
+      const b = String(r.building || 'PG 1');
+      if (selectedBuilding !== 'all' && b !== selectedBuilding) continue;
+      const fl = normalizeFloorNumber(r.floor, 0);
+      const key = `${b}__${fl}`;
+      if (!map.has(key)) {
+        map.set(key, { key, building: b, floor: fl, rooms: [] });
+      }
+      map.get(key).rooms.push(r);
+    }
+    return Array.from(map.values()).sort((a, b) => {
+      if (a.building !== b.building) {
+        const ia = HOSTEL_BUILDINGS.indexOf(a.building);
+        const ib = HOSTEL_BUILDINGS.indexOf(b.building);
+        if (ia !== -1 && ib !== -1) return ia - ib;
+        return a.building.localeCompare(b.building);
+      }
+      return a.floor - b.floor;
+    });
+  }, [rooms, selectedBuilding]);
 
   const monthlyRent = getRoomMonthlyBaseRent(
     settings,
@@ -609,9 +651,9 @@ export default function HostelRegistrationForm({
                   value={form.roomType}
                   onChange={(e) => handleField('roomType', e.target.value)}
                 >
-                  {Object.values(ROOM_TYPES).map((rt) => (
+                  {availableRoomTypes.map((rt) => (
                     <option key={rt.id} value={rt.id}>
-                      {rt.label} (₹{settings.roomRates[rt.id]}/mo base)
+                      {rt.id === 'single' ? 'Single Room (1-Seater)' : rt.id === 'double' ? 'Double Sharing (2-Seater)' : rt.label} (₹{settings.roomRates[rt.id]}/mo base)
                     </option>
                   ))}
                 </select>
@@ -682,22 +724,53 @@ export default function HostelRegistrationForm({
                   )}
                 </div>
 
-                {floorsMap.map(([floorNum, floorRooms]) => (
-                  <div key={floorNum} className="hms-floor-group">
-                    <div className="hms-floor-title">Floor {floorNum}</div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+                  {HOSTEL_BUILDINGS.map((pg) => (
+                    <button
+                      key={pg}
+                      type="button"
+                      className={`lms-filter-pill ${selectedBuilding === pg ? 'active' : ''}`}
+                      onClick={() => setSelectedBuilding(pg)}
+                    >
+                      {pg} ({pgOpenCounts[pg] ?? 0} Beds Free)
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className={`lms-filter-pill ${selectedBuilding === 'all' ? 'active' : ''}`}
+                    onClick={() => setSelectedBuilding('all')}
+                  >
+                    All PGs ({pgOpenCounts.all ?? 0})
+                  </button>
+                </div>
+
+                {floorsMap.map((group) => (
+                  <div key={group.key} className="hms-floor-group">
+                    <div className="hms-floor-title">
+                      {selectedBuilding === 'all' ? `${group.building} · ` : ''}
+                      {formatFloorLabel(group.floor)}
+                    </div>
                     <div className="hms-rooms-mini-grid">
-                      {floorRooms.map((rm) => {
+                      {group.rooms.map((rm) => {
                         const beds = Array.isArray(rm.bedLabels)
                           ? rm.bedLabels
                           : buildRoomBedLabels(rm.roomNumber, rm.roomType);
+                        const seaterLabel =
+                          rm.roomType === 'single'
+                            ? '1-Seater'
+                            : rm.roomType === 'triple'
+                              ? '3-Seater'
+                              : '2-Seater';
                         return (
                           <div key={rm.id} className="hms-room-mini-card">
                             <div className="hms-room-mini-head">
-                              <strong>Room {rm.roomNumber}</strong>
-                              <span>
-                                {ROOM_TYPES[rm.roomType]?.label?.split(' ')[0]} ·{' '}
-                                {rm.coolingType === 'ac' ? 'AC' : rm.coolingType === 'cooler' ? 'Cooler' : 'Std'}
-                              </span>
+                              <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                                {rm.displayLabel || `Room ${rm.roomNumber}`}
+                                {rm.hasBalcony && (
+                                  <span className="hms-balcony-badge">Balcony</span>
+                                )}
+                              </strong>
+                              <span>{seaterLabel}</span>
                             </div>
                             <div className="hms-bed-pills">
                               {beds.map((bed) => {

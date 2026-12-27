@@ -43,6 +43,7 @@ import {
   COOLING_OPTIONS,
   DEFAULT_HOSTEL_ROOMS,
   DEFAULT_HOSTEL_SETTINGS,
+  HOSTEL_BUILDINGS,
   HOSTEL_EXPENSE_CATEGORIES,
   HOSTEL_TICKET_CATEGORIES,
   ROOM_TYPES,
@@ -60,7 +61,9 @@ import {
   deleteHostelRoom,
   exportHostelLedgerToCSV,
   exportHostelResidentsToCSV,
+  formatFloorLabel,
   getRoomMonthlyBaseRent,
+  normalizeFloorNumber,
   recordHostelReminderSent,
   recordRoomElectricityBilling,
   rejoinHostelResident,
@@ -69,6 +72,7 @@ import {
   saveHostelRoom,
   sendSmartHostelWhatsAppReminder,
   subscribeHostelStore,
+  syncDefaultPgRooms,
   updateHostelGatePassStatus,
   updateHostelResident,
   updateHostelSettings,
@@ -126,6 +130,7 @@ export default function HostelAdmin({ embedded = false }) {
   const [resPage, setResPage] = useState(1);
   const [resPageSize, setResPageSize] = useState(10);
   const [remPage, setRemPage] = useState(1);
+  const [buildingFilter, setBuildingFilter] = useState('all');
   const [floorFilter, setFloorFilter] = useState('all');
   const [toastMsg, setToastMsg] = useState('');
   const [sendingBulk, setSendingBulk] = useState(false);
@@ -231,15 +236,27 @@ export default function HostelAdmin({ embedded = false }) {
     return auditLogs.filter((l) => (l.dateKey || getISTDateKey(l.createdAt)) === tk).length;
   }, [auditLogs]);
 
-  const floorNumbers = useMemo(
-    () => Array.from(new Set(rooms.map((r) => Number(r.floor) || 1))).sort((a, b) => a - b),
-    [rooms]
-  );
+  const floorNumbers = useMemo(() => {
+    const relevant =
+      buildingFilter === 'all'
+        ? rooms
+        : rooms.filter((r) => String(r.building || 'PG 1') === buildingFilter);
+    return Array.from(new Set(relevant.map((r) => normalizeFloorNumber(r.floor, 0)))).sort(
+      (a, b) => a - b
+    );
+  }, [rooms, buildingFilter]);
 
   const visibleRooms = useMemo(() => {
-    if (floorFilter === 'all') return rooms;
-    return rooms.filter((r) => Number(r.floor) === Number(floorFilter));
-  }, [rooms, floorFilter]);
+    return rooms.filter((r) => {
+      if (buildingFilter !== 'all' && String(r.building || 'PG 1') !== buildingFilter) {
+        return false;
+      }
+      if (floorFilter !== 'all' && normalizeFloorNumber(r.floor, 0) !== Number(floorFilter)) {
+        return false;
+      }
+      return true;
+    });
+  }, [rooms, buildingFilter, floorFilter]);
 
   const handleSendWhatsApp = async (resident, target = 'student') => {
     try {
@@ -729,32 +746,76 @@ export default function HostelAdmin({ embedded = false }) {
                   Click an empty bed to assign a Walk-in resident, or manage room cooling/maintenance status.
                 </p>
               </div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className={`lms-filter-pill ${floorFilter === 'all' ? 'active' : ''}`}
-                  onClick={() => setFloorFilter('all')}
-                >
-                  All Floors ({rooms.length})
-                </button>
-                {floorNumbers.map((fl) => (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end' }}>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                   <button
-                    key={fl}
                     type="button"
-                    className={`lms-filter-pill ${Number(floorFilter) === fl ? 'active' : ''}`}
-                    onClick={() => setFloorFilter(fl)}
+                    className={`lms-filter-pill ${buildingFilter === 'all' ? 'active' : ''}`}
+                    onClick={() => {
+                      setBuildingFilter('all');
+                      setFloorFilter('all');
+                    }}
                   >
-                    Floor {fl}
+                    All PGs ({rooms.length})
                   </button>
-                ))}
-                <button
-                  type="button"
-                  className="lms-btn lms-btn-primary lms-btn-sm"
-                  style={{ background: 'var(--hostel-color)' }}
-                  onClick={() => setRoomModal({ mode: 'create' })}
-                >
-                  <Plus size={14} /> Add Room
-                </button>
+                  {HOSTEL_BUILDINGS.map((pg) => (
+                    <button
+                      key={pg}
+                      type="button"
+                      className={`lms-filter-pill ${buildingFilter === pg ? 'active' : ''}`}
+                      onClick={() => {
+                        setBuildingFilter(pg);
+                        setFloorFilter('all');
+                      }}
+                    >
+                      {pg} ({rooms.filter((r) => String(r.building || 'PG 1') === pg).length})
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="lms-btn lms-btn-outline lms-btn-sm"
+                    onClick={async () => {
+                      if (
+                        !window.confirm(
+                          'Sync official PG 1 (13 rooms) & PG 2 (18 rooms) layout? Occupied rooms & residents will NOT be deleted.'
+                        )
+                      ) {
+                        return;
+                      }
+                      const res = await syncDefaultPgRooms();
+                      showToast(`Synced ${res.totalRooms} rooms (${res.totalBeds} beds) across PG 1 & PG 2!`);
+                    }}
+                  >
+                    Sync PG 1 &amp; PG 2
+                  </button>
+                  <button
+                    type="button"
+                    className="lms-btn lms-btn-primary lms-btn-sm"
+                    style={{ background: 'var(--hostel-color)' }}
+                    onClick={() => setRoomModal({ mode: 'create' })}
+                  >
+                    <Plus size={14} /> Add Room
+                  </button>
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                  <button
+                    type="button"
+                    className={`lms-filter-pill ${floorFilter === 'all' ? 'active' : ''}`}
+                    onClick={() => setFloorFilter('all')}
+                  >
+                    All Floors
+                  </button>
+                  {floorNumbers.map((fl) => (
+                    <button
+                      key={fl}
+                      type="button"
+                      className={`lms-filter-pill ${floorFilter !== 'all' && Number(floorFilter) === fl ? 'active' : ''}`}
+                      onClick={() => setFloorFilter(fl)}
+                    >
+                      {formatFloorLabel(fl)}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -767,9 +828,14 @@ export default function HostelAdmin({ embedded = false }) {
                   <div key={rm.id} className={`hms-admin-room-card ${rm.status === 'maintenance' ? 'maintenance' : ''}`}>
                     <div className="hms-admin-room-head">
                       <div>
-                        <strong>Room {rm.roomNumber}</strong>
-                        <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'block' }}>
-                          Floor {rm.floor} · {ROOM_TYPES[rm.roomType]?.label} · {COOLING_OPTIONS[rm.coolingType]?.label?.split(' ')[0]} · ⚡ {rm.lastMeterReading || 0}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span className="hms-pg-badge">{rm.building || 'PG 1'}</span>
+                          <strong>{rm.displayLabel || `Room ${rm.roomNumber}`}</strong>
+                          {rm.hasBalcony && <span className="hms-balcony-badge">Balcony</span>}
+                        </div>
+                        <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'block', marginTop: 2 }}>
+                          {formatFloorLabel(rm.floor)}
+                          {rm.unitLabel ? ` · ${rm.unitLabel}` : ''} · {ROOM_TYPES[rm.roomType]?.label} · ⚡ {rm.lastMeterReading || 0}
                         </span>
                       </div>
                       <button
@@ -1134,7 +1200,7 @@ function ElectricityBillingPanel({ rooms, residents, defaultUnitRate, onBilled }
             >
               {rooms.map((r) => (
                 <option key={r.id} value={r.id}>
-                  Room {r.roomNumber} (Floor {r.floor} · Last Meter: {r.lastMeterReading || 0})
+                  {r.building ? `${r.building} · ` : ''}{r.displayLabel || `Room ${r.roomNumber}`} ({formatFloorLabel(r.floor)} · Last Meter: {r.lastMeterReading || 0})
                 </option>
               ))}
             </select>
@@ -1978,7 +2044,14 @@ function ResidentActionModal({ modal, settings, rooms, occupiedBedMap, onClose, 
       for (const b of beds) {
         const occ = occupiedBedMap[b];
         if (!occ || occ.id === resident?.id) {
-          out.push({ bed: b, roomNumber: r.roomNumber, roomType: r.roomType, coolingType: r.coolingType });
+          out.push({
+            bed: b,
+            building: r.building || 'PG 1',
+            floor: normalizeFloorNumber(r.floor, 0),
+            roomNumber: r.roomNumber,
+            roomType: r.roomType,
+            coolingType: r.coolingType,
+          });
         }
       }
     }
@@ -2199,7 +2272,7 @@ function ResidentActionModal({ modal, settings, rooms, occupiedBedMap, onClose, 
                       <option value="">-- Select Available Bed --</option>
                       {allFreeBeds.map((b) => (
                         <option key={b.bed} value={b.bed}>
-                          Bed {b.bed} (Room {b.roomNumber} · {b.roomType})
+                          Bed {b.bed} ({b.building ? `${b.building} · ` : ''}{formatFloorLabel(b.floor)} · {b.roomType})
                         </option>
                       ))}
                     </select>
@@ -2324,8 +2397,12 @@ function ResidentActionModal({ modal, settings, rooms, occupiedBedMap, onClose, 
 
 function HostelRoomModal({ roomModal, onClose, onDone }) {
   const rm = roomModal.room;
-  const [floor, setFloor] = useState(String(rm?.floor || 1));
+  const [building, setBuilding] = useState(rm?.building || 'PG 1');
+  const [floor, setFloor] = useState(String(rm ? normalizeFloorNumber(rm.floor, 0) : 1));
   const [roomNumber, setRoomNumber] = useState(rm?.roomNumber || '');
+  const [displayLabel, setDisplayLabel] = useState(rm?.displayLabel || '');
+  const [unitLabel, setUnitLabel] = useState(rm?.unitLabel || '');
+  const [hasBalcony, setHasBalcony] = useState(Boolean(rm?.hasBalcony));
   const [roomType, setRoomType] = useState(rm?.roomType || 'double');
   const [coolingType, setCoolingType] = useState(rm?.coolingType || 'none');
   const [status, setStatus] = useState(rm?.status || 'available');
@@ -2337,14 +2414,18 @@ function HostelRoomModal({ roomModal, onClose, onDone }) {
     try {
       await saveHostelRoom({
         id: rm?.id,
-        floor: Number(floor) || 1,
+        building,
+        floor: normalizeFloorNumber(floor, 0),
         roomNumber,
+        displayLabel: displayLabel.trim() || `Room ${roomNumber}`,
+        unitLabel: unitLabel.trim(),
+        hasBalcony,
         roomType,
         coolingType,
         status,
         lastMeterReading: Number(lastMeterReading) || 0,
       });
-      onDone(`Saved Room ${roomNumber}!`);
+      onDone(`Saved ${building} ${displayLabel.trim() || `Room ${roomNumber}`}!`);
     } catch (errorObj) {
       setErr(errorObj?.message || 'Unable to save room.');
     }
@@ -2352,10 +2433,10 @@ function HostelRoomModal({ roomModal, onClose, onDone }) {
 
   return (
     <div className="lms-modal-backdrop" onClick={onClose}>
-      <div className="lms-modal" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+      <div className="lms-modal" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
         <div className="lms-modal-head">
           <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 20 }}>
-            {rm ? `Edit Room ${rm.roomNumber}` : 'Add Hostel Room'}
+            {rm ? `Edit ${rm.building || 'PG 1'} ${rm.displayLabel || `Room ${rm.roomNumber}`}` : 'Add Hostel Room'}
           </h3>
           <button type="button" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
             <X size={20} />
@@ -2365,12 +2446,28 @@ function HostelRoomModal({ roomModal, onClose, onDone }) {
           {err && <div className="lms-error">{err}</div>}
           <div className="lms-form-grid">
             <div className="lms-field">
-              <label htmlFor="rm-floor">Floor *</label>
-              <input id="rm-floor" name="rmFloor" type="number" min={1} required value={floor} onChange={(e) => setFloor(e.target.value)} />
+              <label htmlFor="rm-building">PG Building *</label>
+              <select id="rm-building" name="rmBuilding" value={building} onChange={(e) => setBuilding(e.target.value)}>
+                {HOSTEL_BUILDINGS.map((pg) => (
+                  <option key={pg} value={pg}>{pg}</option>
+                ))}
+              </select>
             </div>
             <div className="lms-field">
-              <label htmlFor="rm-num">Room Number *</label>
-              <input id="rm-num" name="rmNum" type="text" required value={roomNumber} onChange={(e) => setRoomNumber(e.target.value)} />
+              <label htmlFor="rm-floor">Floor (0 = Ground) *</label>
+              <input id="rm-floor" name="rmFloor" type="number" min={0} required value={floor} onChange={(e) => setFloor(e.target.value)} />
+            </div>
+            <div className="lms-field">
+              <label htmlFor="rm-num">Room Code / ID *</label>
+              <input id="rm-num" name="rmNum" type="text" required placeholder="e.g. PG1-101" value={roomNumber} onChange={(e) => setRoomNumber(e.target.value)} />
+            </div>
+            <div className="lms-field">
+              <label htmlFor="rm-label">Display Name</label>
+              <input id="rm-label" name="rmLabel" type="text" placeholder="e.g. Room 101 / Flat 1 · Room 1" value={displayLabel} onChange={(e) => setDisplayLabel(e.target.value)} />
+            </div>
+            <div className="lms-field">
+              <label htmlFor="rm-unit">Flat Label (Optional)</label>
+              <input id="rm-unit" name="rmUnit" type="text" placeholder="e.g. Flat 1" value={unitLabel} onChange={(e) => setUnitLabel(e.target.value)} />
             </div>
             <div className="lms-field">
               <label htmlFor="rm-type">Sharing Type</label>
@@ -2394,6 +2491,12 @@ function HostelRoomModal({ roomModal, onClose, onDone }) {
             <div className="lms-field">
               <label htmlFor="rm-meter">Last Meter Reading</label>
               <input id="rm-meter" name="rmMeter" type="number" value={lastMeterReading} onChange={(e) => setLastMeterReading(e.target.value)} />
+            </div>
+            <div className="lms-field" style={{ display: 'flex', alignItems: 'center', paddingTop: 22 }}>
+              <label htmlFor="rm-balcony" className="lms-checkbox-row" style={{ marginBottom: 0 }}>
+                <input id="rm-balcony" name="rmBalcony" type="checkbox" checked={hasBalcony} onChange={(e) => setHasBalcony(e.target.checked)} />
+                <span>Balcony Attached</span>
+              </label>
             </div>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 18 }}>

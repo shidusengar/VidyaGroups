@@ -6,22 +6,22 @@ import TestimonialCard from '../components/TestimonialCard';
 import HostelRegistrationForm from '../components/HostelRegistrationForm';
 
 const HOSTEL_STATS = [
-  { num: '50+',  label: 'Rooms Available'         },
-  { num: '200+', label: 'Students Hosted'         },
-  { num: '6+',   label: 'Years of Trust'          },
-  { num: '100%', label: 'Safe and Secure'         },
+  { num: '2 PGs',    label: 'PG 1 & PG 2 Near ABES'    },
+  { num: '31 Rooms', label: '60 Furnished Beds'        },
+  { num: 'Attached', label: 'Washroom & Study Setup'   },
+  { num: '24×7',     label: 'WiFi, RO & Security'      },
 ];
 
 const FACILITIES = [
-  [<Wifi size={24} color='var(--text-muted)' />, 'High-Speed WiFi',    '24×7 internet connectivity for studies, assignments & streaming.'                  ],
-  [<Droplet size={24} color='var(--text-muted)' />, 'RO Drinking Water',  'Clean, purified RO water available on every floor round the clock.'                ],
+  [<Bath size={24} color='var(--text-muted)' />, 'Attached Washroom',       'Clean attached washrooms available with rooms for daily hygiene & privacy.'        ],
+  [<BookOpen size={24} color='var(--text-muted)' />, 'Study Table & Chair',  'Dedicated study table and chair provided for every student inside the room.'       ],
+  [<Wifi size={24} color='var(--text-muted)' />, 'High-Speed WiFi',          '24×7 high-speed internet connectivity for studies, coding & online classes.'       ],
+  [<Shirt size={24} color='var(--text-muted)' />, 'Sharing Washing Machine', 'Dedicated sharing washing machine facility for easy laundry for all students.'     ],
+  [<Droplet size={24} color='var(--text-muted)' />, 'RO Drinking Water',     'Clean, purified RO drinking water available round the clock.'                      ],
   [<ShieldCheck size={24} color='var(--text-muted)' />, '24×7 Security',     'CCTV cameras, main gate security & warden on campus at all times.'                 ],
-  [<Utensils size={24} color='var(--text-muted)' />, 'Mess Facility',      'Vidya Mess is available for hostel students — healthy home-cooked food daily.'     ],
-  [<BookOpen size={24} color='var(--text-muted)' />, 'Study Room',         'Dedicated quiet study room open till late night for exam preparation.'             ],
-  [<Shirt size={24} color='var(--text-muted)' />, 'Laundry Area',       'Dedicated laundry area with washing points for all students.'                      ],
-  [<Bath size={24} color='var(--text-muted)' />, 'Clean Washrooms',    'Regularly cleaned washrooms maintained to high hygiene standards.'                 ],
-  [<GraduationCap size={24} color='var(--text-muted)' />, 'Near Colleges',      'Walking distance from colleges & universities — save time & commute costs.'        ],
-  [<Moon size={24} color='var(--text-muted)' />, 'Hostel Timings',     'Gate closes at 10 PM. Warden available 24×7 for any emergency.'                   ],
+  [<Utensils size={24} color='var(--text-muted)' />, 'Mess Facility',        'Vidya Mess available — fresh 3-time pure veg home-style food daily.'               ],
+  [<HomeIcon size={24} color='var(--text-muted)' />, 'Balcony Rooms',        'Open airy balcony rooms available on PG 2 5th Floor (6 rooms · 2-seater).'         ],
+  [<Moon size={24} color='var(--text-muted)' />, 'Hostel Timings',           'Gate closes at 10 PM. Warden available 24×7 for any emergency.'                    ],
 ];
 
 const NEARBY = [
@@ -55,11 +55,51 @@ const CONTACT_ITEMS = [
   [<MapPin size={24} color='var(--text-muted)' />, 'Om Vihar Colony, Near ABES College, Ghaziabad', 'Walk-in visits welcome — Mon to Sat'],
 ];
 
-const SINGLE_FEATURES = ['Furnished room (bed, table, chair, almirah)',
-  'High-speed WiFi', 'RO drinking water', 'Attached / common washroom',
-  'Laundry area access', 'Library Access'];
-const DOUBLE_FEATURES = ['Furnished room (2 beds, 2 tables, almirah)',  'High-speed WiFi',
-  'RO drinking water', 'Common washroom', 'Laundry area access', 'Library Access'];
+const SINGLE_FEATURES = [
+  'Available in PG 1 (Rooms 105 & 205)',
+  'Furnished room (bed, study table, chair)',
+  'Attached washroom',
+  'High-speed WiFi (24×7)',
+  'Sharing washing machine access',
+  'RO drinking water & Library access',
+];
+const DOUBLE_FEATURES = [
+  'Available in PG 1 & PG 2 (Rooms, Flats & Balcony)',
+  'Furnished room (2 beds, study tables & chairs)',
+  'Attached washroom',
+  'High-speed WiFi (24×7)',
+  'Sharing washing machine access',
+  'RO drinking water & Library access',
+];
+
+const PG_BUILDINGS = [
+  {
+    name: 'PG 1',
+    subtitle: '13 Rooms · 24 Beds',
+    floors: [
+      { label: '1st Floor', detail: 'Rooms 101–104 (2-Seater) · Room 105 (1-Seater)' },
+      { label: '2nd Floor', detail: 'Rooms 201–204 (2-Seater) · Room 205 (1-Seater)' },
+      { label: '3rd Floor', detail: 'Rooms 301–303 (2-Seater)' },
+    ],
+  },
+  {
+    name: 'PG 2',
+    subtitle: '18 Rooms · 36 Beds',
+    floors: [
+      { label: 'Ground Floor', detail: 'Rooms 101, 102, 103, 104 (2-Seater)' },
+      { label: '1st – 4th Floor', detail: '4 Flats · 2 Rooms per flat · 2 Beds per room' },
+      { label: '5th Floor', detail: '6 Rooms (2-Seater each) with Balcony' },
+    ],
+  },
+];
+
+const COMMON_AMENITY_TAGS = [
+  'Attached Washroom',
+  'Study Table & Chair',
+  'High-Speed WiFi',
+  'Sharing Washing Machine',
+  'Balcony (PG 2 · 5th Floor)',
+];
 
 export default function Hostel() {
   const scrollToRooms = () =>
@@ -227,6 +267,72 @@ export default function Hostel() {
             </div>
           </div>
         </div>
+
+        {/* ── Two PG Buildings Breakdown ── */}
+        <div style={{ marginTop: 32 }}>
+          <div style={{ textAlign: 'center', marginBottom: 18 }}>
+            <h3 style={{ fontFamily: "'Playfair Display',serif", fontSize: 22, color: 'var(--text-dark)' }}>
+              Our Two PG Buildings — PG 1 &amp; PG 2
+            </h3>
+            <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
+              Choose between independent 1-seater/2-seater rooms, 2-room flats, or 5th-floor balcony rooms.
+            </p>
+          </div>
+          <div className="grid-2" style={{ gap: 18 }}>
+            {PG_BUILDINGS.map((pg) => (
+              <div
+                key={pg.name}
+                style={{
+                  background: 'var(--white)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 'var(--radius)',
+                  padding: 20,
+                  boxShadow: 'var(--shadow-sm)',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, paddingBottom: 10, borderBottom: '1px solid var(--border)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span className="hms-pg-badge">{pg.name}</span>
+                    <strong style={{ fontFamily: "'Playfair Display',serif", fontSize: 18, color: 'var(--text-dark)' }}>
+                      Vidya Boys Hostel — {pg.name}
+                    </strong>
+                  </div>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--hostel-color)' }}>
+                    {pg.subtitle}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {pg.floors.map((fl) => (
+                    <div
+                      key={fl.label}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        gap: 10,
+                        flexWrap: 'wrap',
+                        padding: '8px 12px',
+                        borderRadius: 8,
+                        background: 'var(--off-white)',
+                        fontSize: 13,
+                      }}
+                    >
+                      <strong style={{ color: 'var(--hostel-dark)' }}>{fl.label}</strong>
+                      <span style={{ color: 'var(--text-mid)' }}>{fl.detail}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 16 }}>
+            {COMMON_AMENITY_TAGS.map((tag) => (
+              <span key={tag} className="hms-balcony-badge" style={{ background: 'var(--hostel-bg)', color: 'var(--hostel-dark)', borderColor: '#bfdbfe', padding: '5px 12px', fontSize: 12 }}>
+                ✓ {tag}
+              </span>
+            ))}
+          </div>
+        </div>
+
         <p style={{ textAlign: 'center', fontSize: 13, color: 'var(--text-muted)', marginTop: 20 }}>
           Security deposit required at admission. Fees may vary — contact us for current rates.
         </p>
@@ -294,7 +400,7 @@ export default function Hostel() {
                 <div>
                   <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-dark)' }}>Vidya Boys Hostel</p>
                   <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                    [Your full address here], Ghaziabad, UP
+                    Om Vihar Colony, Near ABES Engineering College, Ghaziabad, UP (201009)
                   </p>
                   <a
                     href="https://maps.app.goo.gl/o5keUKoczUnceEoG7"
