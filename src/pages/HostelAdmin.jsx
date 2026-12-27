@@ -620,17 +620,33 @@ export default function HostelAdmin({ embedded = false }) {
                             </td>
 
                             <td>
-                              {(kycCount > 0 || res.paymentScreenshot || res.pendingRenewalScreenshot) ? (
-                                <button
-                                  type="button"
-                                  className="lms-btn lms-btn-outline lms-btn-sm"
-                                  onClick={() => setDocsResident(res)}
-                                >
-                                  <Eye size={13} /> KYC {kycCount}/4
-                                </button>
-                              ) : (
-                                <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>No docs</span>
-                              )}
+                              {(() => {
+                                const hasMandatoryKyc = Boolean(
+                                  res.studentPhoto && res.aadhaarFrontPhoto && res.aadhaarBackPhoto
+                                );
+                                if (kycCount > 0 || res.paymentScreenshot || res.pendingRenewalScreenshot) {
+                                  return (
+                                    <button
+                                      type="button"
+                                      className="lms-btn lms-btn-outline lms-btn-sm"
+                                      style={
+                                        hasMandatoryKyc
+                                          ? { borderColor: '#86efac', background: '#f0fdf4', color: '#166534' }
+                                          : { borderColor: '#fde68a', background: '#fffbeb', color: '#92400e' }
+                                      }
+                                      onClick={() => setDocsResident(res)}
+                                      title={
+                                        hasMandatoryKyc
+                                          ? 'Mandatory Photo & Aadhaar uploaded'
+                                          : 'Missing mandatory Photo or Aadhaar (Front/Back)'
+                                      }
+                                    >
+                                      <Eye size={13} /> KYC {kycCount}/4{hasMandatoryKyc ? ' ✓' : ' !'}
+                                    </button>
+                                  );
+                                }
+                                return <span style={{ fontSize: 11, color: '#92400e', fontWeight: 600 }}>No docs</span>;
+                              })()}
                             </td>
 
                             <td>
@@ -1435,7 +1451,7 @@ function TicketsAndPassesPanel({ tickets, gatePasses, residents, onNotify }) {
                   </span>
                   <div style={{ fontSize: 13, marginTop: 4 }}>{t.description}</div>
                   {t.photo && (
-                    <img src={t.photo} alt="Ticket proof" style={{ height: 54, borderRadius: 6, marginTop: 6 }} />
+                    <KycImage src={t.photo} alt="Ticket proof" style={{ height: 54, borderRadius: 6, marginTop: 6, display: 'block', objectFit: 'cover' }} />
                   )}
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>

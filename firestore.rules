@@ -33,7 +33,7 @@ service cloud.firestore {
         && data.payments.size() == 0
         && isSafeString(data.name, 1, 120)
         && data.phone is string
-        && data.phone.size() == 10
+        && data.phone.matches('^[6-9][0-9]{9}$')
         && isSafeString(data.email, 0, 120)
         && data.planId in ['monthly', 'quarterly', 'halfyearly']
         && data.couponDiscount is int
@@ -76,25 +76,41 @@ service cloud.firestore {
         && data.amountPaid == 0
         && data.payments is list
         && data.payments.size() == 0
+        && data.electricityDue == 0
+        && data.depositRefunded == false
+        && data.reminderCount == 0
+        && data.electricityBills is list
+        && data.electricityBills.size() == 0
         && isSafeString(data.name, 1, 120)
         && data.phone is string
-        && data.phone.size() == 10
+        && data.phone.matches('^[6-9][0-9]{9}$')
+        && isSafeString(data.email, 0, 120)
+        && isSafeString(data.college, 0, 120)
+        && isSafeString(data.address, 0, 300)
         && data.guardianPhone is string
-        && data.guardianPhone.size() == 10
+        && data.guardianPhone.matches('^[6-9][0-9]{9}$')
         && isSafeString(data.guardianName, 1, 120)
         && data.roomType in ['single', 'double', 'triple']
         && data.coolingType in ['none', 'cooler', 'ac']
         && data.messIncluded is bool
+        && isSafeString(data.roomNumber, 0, 24)
+        && isSafeString(data.bedLabel, 0, 28)
+        && (!(data.roomNumber in ['PG1-105', 'PG1-205']) || data.roomType == 'single')
+        && (!data.bedLabel.matches('^PG1-(105|205)-.*') || data.roomType == 'single')
         && data.monthlyRent is number
-        && data.monthlyRent >= 2000
+        && data.monthlyRent >= 6000
         && data.monthlyRent <= 50000
         && data.securityDeposit is number
-        && data.securityDeposit >= 0
+        && data.securityDeposit >= 1000
         && data.securityDeposit <= 50000
         && data.claimedAmount is number
         && data.claimedAmount >= 0
         && data.claimedAmount <= (data.monthlyRent + data.securityDeposit)
+        && isSafeString(data.utr, 0, 40)
         && isSafeString(data.notes, 0, 500)
+        && isSafeString(data.joinDate, 8, 20)
+        && isSafeString(data.nextDueDate, 8, 20)
+        && isSafeString(data.createdAt, 10, 40)
         && isRequiredSafePhotoUrl(data.studentPhoto)
         && isRequiredSafePhotoUrl(data.aadhaarFrontPhoto)
         && isRequiredSafePhotoUrl(data.aadhaarBackPhoto)
@@ -104,33 +120,40 @@ service cloud.firestore {
 
     function isValidPublicHostelRenewal(data) {
       return data.status == 'pending'
-        && isSafeString(data.regId, 4, 40)
+        && data.regId is string
+        && data.regId.matches('^[A-Za-z0-9_-]{4,40}$')
         && isSafeString(data.utr, 1, 40)
         && data.claimedAmount is number
         && data.claimedAmount >= 0
         && data.claimedAmount <= 100000
         && isSafePhotoUrl(data.screenshot)
-        && isSafeString(data.notes, 0, 500);
+        && isSafeString(data.notes, 0, 500)
+        && isSafeString(data.createdAt, 10, 40);
     }
 
     function isValidPublicHostelTicket(data) {
       return data.status == 'open'
-        && isSafeString(data.regId, 4, 40)
+        && data.regId is string
+        && data.regId.matches('^[A-Za-z0-9_-]{4,40}$')
         && isSafeString(data.roomNumber, 1, 20)
         && data.category in ['WiFi', 'Plumbing', 'Electrical', 'AC / Cooler', 'Cleaning', 'Mess / Food', 'Security', 'Other']
         && data.priority in ['low', 'medium', 'high']
         && isSafeString(data.description, 4, 600)
-        && isSafePhotoUrl(data.photo);
+        && isSafePhotoUrl(data.photo)
+        && isSafeString(data.createdAt, 10, 40);
     }
 
     function isValidPublicHostelGatePass(data) {
       return data.status == 'pending'
-        && isSafeString(data.regId, 4, 40)
+        && data.regId is string
+        && data.regId.matches('^[A-Za-z0-9_-]{4,40}$')
         && isSafeString(data.roomNumber, 1, 20)
         && isSafeString(data.fromDate, 8, 20)
         && isSafeString(data.returnDate, 8, 20)
+        && data.returnDate >= data.fromDate
         && isSafeString(data.destination, 2, 160)
-        && isSafeString(data.reason, 2, 300);
+        && isSafeString(data.reason, 2, 300)
+        && isSafeString(data.createdAt, 10, 40);
     }
 
     // ── Library Collections ───────────────────────────────────────────────────

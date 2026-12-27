@@ -1339,18 +1339,57 @@ async function saveResidentRecord(resident) {
 
 // ── Public Write-Only Submissions ─────────────────────────────────────────────
 
+function isSafeStoredImage(val) {
+  if (typeof val !== 'string' || !val.trim()) return false;
+  return (
+    (val.length <= 1200 && /^https:\/\/[^/]+\.blob\.vercel-storage\.com\/.+/.test(val)) ||
+    (val.length <= 220000 && /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(val))
+  );
+}
+
 export async function submitHostelAdmission(formData) {
-  if (
-    !String(formData.studentPhoto || '').trim() ||
-    !String(formData.aadhaarFrontPhoto || '').trim() ||
-    !String(formData.aadhaarBackPhoto || '').trim()
-  ) {
+  const cleanName = String(formData.name || '').trim().slice(0, 120);
+  const cleanPhone = String(formData.phone || '').replace(/\D/g, '').slice(-10);
+  const cleanGuardianName = String(formData.guardianName || '').trim().slice(0, 120);
+  const cleanGuardianPhone = String(formData.guardianPhone || '').replace(/\D/g, '').slice(-10);
+
+  if (!cleanName) throw new Error('Student full name is required.');
+  if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+    throw new Error('Please enter a valid 10-digit student mobile number.');
+  }
+  if (!cleanGuardianName) throw new Error('Father / Guardian name is required.');
+  if (!/^[6-9]\d{9}$/.test(cleanGuardianPhone)) {
+    throw new Error('Please enter a valid 10-digit Guardian mobile number.');
+  }
+
+  const missingDocs = [];
+  if (!isSafeStoredImage(formData.studentPhoto)) missingDocs.push('Student Photo');
+  if (!isSafeStoredImage(formData.aadhaarFrontPhoto)) missingDocs.push('Aadhaar Front');
+  if (!isSafeStoredImage(formData.aadhaarBackPhoto)) missingDocs.push('Aadhaar Back');
+  if (missingDocs.length > 0) {
     throw new Error(
-      'Student Photo and Aadhaar Card (Front & Back) are mandatory for online hostel admission.'
+      `Mandatory documents required: Please upload valid ${missingDocs.join(', ')} before submitting.`
     );
   }
+
   const settings = await getCurrentHostelSettings();
-  const roomType = ROOM_TYPES[formData.roomType] ? formData.roomType : 'double';
+  let cleanRoomNumber = String(formData.roomNumber || '').trim();
+  const cleanBedLabel = String(formData.bedLabel || '').trim();
+  let roomType = ROOM_TYPES[formData.roomType] ? formData.roomType : 'double';
+
+  // Enforce official room type when a specific room or bed is selected (prevents single-room price spoofing)
+  const matchedRoom = DEFAULT_HOSTEL_ROOMS.find(
+    (rm) =>
+      (cleanRoomNumber && rm.roomNumber.toUpperCase() === cleanRoomNumber.toUpperCase()) ||
+      (cleanBedLabel && Array.isArray(rm.bedLabels) && rm.bedLabels.includes(cleanBedLabel))
+  );
+  if (matchedRoom) {
+    roomType = matchedRoom.roomType;
+    cleanRoomNumber = matchedRoom.roomNumber;
+  } else if (/^PG1-(105|205)(?:-[A-Z])?$/i.test(cleanRoomNumber || cleanBedLabel)) {
+    roomType = 'single';
+  }
+
   const coolingType = COOLING_OPTIONS[formData.coolingType] ? formData.coolingType : 'none';
   const messIncluded = formData.messIncluded !== false;
   const monthlyRent = getRoomMonthlyBaseRent(settings, roomType, coolingType, messIncluded);
@@ -1364,18 +1403,18 @@ export async function submitHostelAdmission(formData) {
   const resident = {
     id: generateId('res'),
     regId: generateHostelRegId(),
-    name: String(formData.name || '').trim().slice(0, 120),
-    phone: String(formData.phone || '').replace(/\D/g, '').slice(-10),
+    name: cleanName,
+    phone: cleanPhone,
     email: String(formData.email || '').trim().slice(0, 120),
     college: String(formData.college || '').trim().slice(0, 120),
-    guardianName: String(formData.guardianName || '').trim().slice(0, 120),
-    guardianPhone: String(formData.guardianPhone || '').replace(/\D/g, '').slice(-10),
+    guardianName: cleanGuardianName,
+    guardianPhone: cleanGuardianPhone,
     address: String(formData.address || '').trim().slice(0, 300),
     roomType,
     coolingType,
     messIncluded,
-    roomNumber: String(formData.roomNumber || '').trim(),
-    bedLabel: String(formData.bedLabel || '').trim(),
+    roomNumber: cleanRoomNumber,
+    bedLabel: cleanBedLabel,
     monthlyRent,
     securityDeposit,
     depositRefunded: false,
@@ -1505,6 +1544,9 @@ export async function submitPublicHostelGatePass({
   if (cleanReg.length < 4) throw new Error('Valid Hostel Reg ID is required.');
   if (!cleanRoom) throw new Error('Room number is required.');
   if (!fromDate || !returnDate) throw new Error('Leave from-date and return-date are required.');
+  if (String(returnDate) < String(fromDate)) {
+    throw new Error('Expected return date cannot be earlier than leave from-date.');
+  }
 
   const id = generateId('gp');
   const payload = {

@@ -13,13 +13,13 @@ import {
   Upload,
   UserPlus,
   Wrench,
+  X,
 } from 'lucide-react';
 import VidyaLogo from './Logo';
 import StudentKycUploadGrid from './StudentKycUploadGrid';
 import {
   HOSTEL_KYC_PHOTO_SLOTS,
   PAYMENT_PROOF_SLOT,
-  compressImageFile,
   isPrivateBlobUrl,
   uploadKycOrProofImage,
 } from '../utils/imageUpload';
@@ -44,6 +44,16 @@ import {
 } from '../services/hostelStore';
 import { addDaysISO, formatDateDisplay, getTodayISO } from '../services/libraryStore';
 import '../styles/library-lms.css';
+
+function getResidentInitials(name) {
+  const parts = String(name || 'VH')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return 'VH';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 function buildResidentIdQrUrl(pass) {
   const data = [
@@ -82,6 +92,7 @@ export default function HostelRegistrationForm({
   const [error, setError] = useState('');
   const [kycAttempted, setKycAttempted] = useState(false);
   const kycSectionRef = useRef(null);
+  const [previewDoc, setPreviewDoc] = useState(null);
   const [submittedPass, setSubmittedPass] = useState(null);
 
   // URL renewal pre-fill
@@ -290,14 +301,26 @@ export default function HostelRegistrationForm({
   const validateStep1 = () => {
     if (!form.name.trim()) return 'Please enter student full name.';
     const digits = form.phone.replace(/\D/g, '');
-    if (digits.length !== 10) return 'Please enter a valid 10-digit student mobile number.';
+    if (!/^[6-9]\d{9}$/.test(digits)) {
+      return 'Please enter a valid 10-digit Indian student mobile number.';
+    }
     if (!form.guardianName.trim()) return 'Please enter Father / Guardian name.';
     const gDigits = form.guardianPhone.replace(/\D/g, '');
-    if (gDigits.length !== 10) return 'Please enter a valid 10-digit Guardian mobile number.';
+    if (!/^[6-9]\d{9}$/.test(gDigits)) {
+      return 'Please enter a valid 10-digit Indian Guardian mobile number.';
+    }
+    if (form.bedLabel && occupiedBeds[form.bedLabel]) {
+      return `Bed ${form.bedLabel} was just reserved. Please select another available bed.`;
+    }
+    const isValidImg = (val) =>
+      typeof val === 'string' &&
+      val.trim() !== '' &&
+      ((val.length <= 1200 && /^https:\/\/[^/]+\.blob\.vercel-storage\.com\/.+/.test(val)) ||
+        (val.length <= 220000 && /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(val)));
     const missingDocs = [];
-    if (!form.studentPhoto) missingDocs.push('Student Photo');
-    if (!form.aadhaarFrontPhoto) missingDocs.push('Aadhaar Front');
-    if (!form.aadhaarBackPhoto) missingDocs.push('Aadhaar Back');
+    if (!isValidImg(form.studentPhoto)) missingDocs.push('Student Photo');
+    if (!isValidImg(form.aadhaarFrontPhoto)) missingDocs.push('Aadhaar Front');
+    if (!isValidImg(form.aadhaarBackPhoto)) missingDocs.push('Aadhaar Back');
     if (missingDocs.length > 0) {
       setKycAttempted(true);
       kycSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -344,8 +367,20 @@ export default function HostelRegistrationForm({
     if (!file) return;
     setError('');
     try {
-      const compressed = await compressImageFile(file, { maxDim: 800, maxChars: 140000 });
-      setTicketForm((prev) => ({ ...prev, photo: compressed, photoPreview: compressed }));
+      const result = await uploadKycOrProofImage(file, {
+        field: 'ticketPhoto',
+        kind: 'complaint-photo',
+        scope: 'hostel',
+        maxDim: 900,
+        blobMaxChars: 260000,
+        inlineMaxDim: 600,
+        inlineMaxChars: 100000,
+      });
+      setTicketForm((prev) => ({
+        ...prev,
+        photo: result.storedUrl,
+        photoPreview: result.previewUrl,
+      }));
     } catch (err) {
       setError(err?.message || 'Unable to process complaint photo.');
     }
@@ -452,6 +487,10 @@ export default function HostelRegistrationForm({
         );
         setTicketForm((prev) => ({ ...prev, description: '', photo: '', photoPreview: '' }));
       } else {
+        if (String(gatePassForm.returnDate) < String(gatePassForm.fromDate)) {
+          setError('Expected return date cannot be earlier than leave from-date.');
+          return;
+        }
         const gp = await submitPublicHostelGatePass(gatePassForm);
         setSupportDoneMsg(
           `Leave / Gate Pass request submitted for ${gp.fromDate} to ${gp.returnDate}. Warden approval will update your status automatically.`
@@ -467,6 +506,12 @@ export default function HostelRegistrationForm({
 
   const buildWardenWhatsAppUrl = (pass) => {
     const phone = String(settings.whatsappNumber || '919999993069').replace(/\D/g, '');
+    const kycFlags = [
+      pass.studentPhoto ? 'Photo ✓' : null,
+      pass.aadhaarFrontPhoto ? 'Aadhaar Front ✓' : null,
+      pass.aadhaarBackPhoto ? 'Aadhaar Back ✓' : null,
+      pass.guardianIdPhoto ? 'Guardian ID ✓' : null,
+    ].filter(Boolean);
     const msg = [
       `Hello Vidya Boys Hostel Warden, I submitted my online admission:`,
       `Reg ID: ${pass.regId}`,
@@ -477,8 +522,46 @@ export default function HostelRegistrationForm({
       `Preference: ${ROOM_TYPES[pass.roomType]?.label || pass.roomType} · ${COOLING_OPTIONS[pass.coolingType]?.label} · ${pass.messIncluded ? 'Mess Included' : 'Room Only'}`,
       `Monthly Rent: ₹${pass.monthlyRent} + Security Deposit: ₹${pass.securityDeposit}`,
       `Payment Mode: ${pass.paymentMode}${pass.utr ? ` | UTR: ${pass.utr}` : ''}`,
+      ...(kycFlags.length ? [`KYC Uploaded: ${kycFlags.join(', ')}`] : []),
     ].join('\n');
     return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+  };
+
+  const resetAdmissionForm = () => {
+    setSubmittedPass(null);
+    setKycPreviews({
+      studentPhoto: '',
+      aadhaarFrontPhoto: '',
+      aadhaarBackPhoto: '',
+      guardianIdPhoto: '',
+    });
+    setPaymentPreview('');
+    setKycAttempted(false);
+    setError('');
+    setStep(1);
+    setForm({
+      name: '',
+      phone: '',
+      email: '',
+      college: '',
+      guardianName: '',
+      guardianPhone: '',
+      address: '',
+      joinDate: getTodayISO(),
+      roomType: 'double',
+      coolingType: 'none',
+      messIncluded: true,
+      roomNumber: '',
+      bedLabel: '',
+      studentPhoto: '',
+      aadhaarFrontPhoto: '',
+      aadhaarBackPhoto: '',
+      guardianIdPhoto: '',
+      notes: '',
+      paymentMode: 'Will Pay at Hostel Reception',
+      utr: '',
+      paymentScreenshot: '',
+    });
   };
 
   return (
@@ -662,7 +745,19 @@ export default function HostelRegistrationForm({
                   id="hms-room-type"
                   name="roomType"
                   value={form.roomType}
-                  onChange={(e) => handleField('roomType', e.target.value)}
+                  onChange={(e) => {
+                    const nextType = e.target.value;
+                    setError('');
+                    setForm((prev) => {
+                      const currRoom = rooms.find((r) => r.roomNumber === prev.roomNumber);
+                      const mismatch = currRoom && currRoom.roomType !== nextType;
+                      return {
+                        ...prev,
+                        roomType: nextType,
+                        ...(mismatch ? { roomNumber: '', bedLabel: '' } : {}),
+                      };
+                    });
+                  }}
                 >
                   {availableRoomTypes.map((rt) => (
                     <option key={rt.id} value={rt.id}>
@@ -846,6 +941,7 @@ export default function HostelRegistrationForm({
                     setForm((prev) => ({ ...prev, [field]: storedUrl }));
                     setKycPreviews((prev) => ({ ...prev, [field]: previewUrl || '' }));
                   }}
+                  onPreview={(slot, src) => setPreviewDoc({ label: slot.label, src })}
                   onError={setError}
                 />
               </div>
@@ -988,63 +1084,191 @@ export default function HostelRegistrationForm({
             </form>
           )}
 
-          {step === 3 && submittedPass && (
-            <div className="lms-pass-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <VidyaLogo size={42} variant="circle" />
-                  <div>
-                    <h4 style={{ fontFamily: "'Playfair Display', serif", fontSize: 20 }}>
-                      Vidya Boys Hostel — Allotment Pass
-                    </h4>
-                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      Reg ID: <strong>{submittedPass.regId}</strong> · Status: Pending Warden Verification
-                    </span>
+          {step === 3 && submittedPass && (() => {
+            const passPhotoSrc =
+              kycPreviews.studentPhoto ||
+              (!isPrivateBlobUrl(submittedPass.studentPhoto) ? submittedPass.studentPhoto : '');
+            return (
+              <div className="lms-id-stage">
+                <div className="lms-id-success-banner lms-no-print">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <CheckCircle2 size={22} color="#16a34a" />
+                    <div>
+                      <h4 style={{ fontFamily: "'Playfair Display', serif", fontSize: 18, color: '#14532d' }}>
+                        Admission Submitted! Your Hostel Resident Pass is Ready
+                      </h4>
+                      <p style={{ fontSize: 12, color: '#15803d' }}>
+                        Save, screenshot, or print this pass to present at Vidya Boys Hostel reception.
+                      </p>
+                    </div>
+                  </div>
+                  <span className="lms-badge lms-badge-pending">
+                    <ClipboardCheck size={13} /> Pending Warden Verification
+                  </span>
+                </div>
+
+                <div className="lms-id-card-print-area">
+                  <div className="lms-id-card hms-id-card">
+                    <div className="lms-id-card-header">
+                      <div className="lms-id-brand">
+                        <VidyaLogo size={46} variant="hero" />
+                        <div>
+                          <div
+                            style={{
+                              fontFamily: "'Playfair Display', serif",
+                              fontSize: 19,
+                              fontWeight: 900,
+                              letterSpacing: '0.03em',
+                              lineHeight: 1.1,
+                            }}
+                          >
+                            VIDYA BOYS HOSTEL
+                          </div>
+                          <div style={{ fontSize: 11, color: '#dbeafe', marginTop: 2 }}>
+                            PG 1 &amp; PG 2 · Om Vihar, Near ABES, Ghaziabad
+                          </div>
+                        </div>
+                      </div>
+                      <div className="lms-id-header-meta">
+                        <span className="lms-id-tag">Hostel Resident Pass</span>
+                        <span className="lms-id-reg-pill">{submittedPass.regId}</span>
+                      </div>
+                    </div>
+
+                    <div className="lms-id-card-body">
+                      <div className="lms-id-photo-col">
+                        <div className="lms-id-photo-box">
+                          {passPhotoSrc ? (
+                            <img src={passPhotoSrc} alt={submittedPass.name} />
+                          ) : (
+                            <>
+                              <span className="lms-id-initials">
+                                {getResidentInitials(submittedPass.name)}
+                              </span>
+                              <span className="lms-id-photo-sub">Resident</span>
+                            </>
+                          )}
+                        </div>
+                        <div className="lms-id-seat-badge">
+                          {submittedPass.bedLabel ? submittedPass.bedLabel : 'DESK ALLOTMENT'}
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="lms-id-name">{submittedPass.name}</div>
+                        <div className="lms-id-course-pill">
+                          {submittedPass.college || 'Hostel Resident'}
+                        </div>
+
+                        <div className="lms-id-fields-grid">
+                          <div className="lms-id-field">
+                            <span>Reg ID</span>
+                            <strong>{submittedPass.regId}</strong>
+                          </div>
+                          <div className="lms-id-field">
+                            <span>Student Mobile</span>
+                            <strong>+91 {submittedPass.phone}</strong>
+                          </div>
+                          <div className="lms-id-field">
+                            <span>Guardian</span>
+                            <strong>
+                              {submittedPass.guardianName} (+91 {submittedPass.guardianPhone})
+                            </strong>
+                          </div>
+                          <div className="lms-id-field">
+                            <span>Room Type</span>
+                            <strong>
+                              {ROOM_TYPES[submittedPass.roomType]?.label || submittedPass.roomType}{' '}
+                              {submittedPass.messIncluded ? '(Mess ✓)' : '(Room Only)'}
+                            </strong>
+                          </div>
+                          <div className="lms-id-field">
+                            <span>Monthly Rent</span>
+                            <strong>
+                              ₹{Number(submittedPass.monthlyRent || 0).toLocaleString('en-IN')}/mo
+                            </strong>
+                          </div>
+                          <div className="lms-id-field">
+                            <span>Security Deposit</span>
+                            <strong>
+                              ₹{Number(submittedPass.securityDeposit || 0).toLocaleString('en-IN')}
+                            </strong>
+                          </div>
+                          <div className="lms-id-field">
+                            <span>Joining Date</span>
+                            <strong>{submittedPass.formattedJoinDate}</strong>
+                          </div>
+                          <div className="lms-id-field">
+                            <span>Next Rent Due</span>
+                            <strong>{submittedPass.formattedDueDate}</strong>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="lms-id-card-footer">
+                      <div style={{ fontSize: 11, color: '#475569', lineHeight: 1.45 }}>
+                        <div>
+                          <strong style={{ color: '#1e3a8a' }}>Vidya Boys Hostel · Om Vihar, Ghaziabad</strong>
+                        </div>
+                        <div>Warden Helpline: +91 99999 93069 · vidyagroups.in/hostel</div>
+                        <div style={{ fontSize: 10, color: '#475569', marginTop: 2 }}>
+                          Present this digital/printed pass at hostel reception.
+                        </div>
+                      </div>
+
+                      <div className="lms-id-qr-wrap">
+                        <div
+                          style={{
+                            textAlign: 'center',
+                            borderTop: '1px solid #94a3b8',
+                            paddingTop: 3,
+                            marginTop: 26,
+                            fontSize: 9,
+                            fontWeight: 700,
+                            color: '#475569',
+                            minWidth: 86,
+                          }}
+                        >
+                          Warden Sign / Stamp
+                        </div>
+                        <img
+                          src={buildResidentIdQrUrl(submittedPass)}
+                          alt="Vidya Boys Hostel Pass QR"
+                          className="lms-id-qr"
+                        />
+                      </div>
+                    </div>
                   </div>
                 </div>
-                <img
-                  src={buildResidentIdQrUrl(submittedPass)}
-                  alt="Hostel Pass QR"
-                  style={{ width: 92, height: 92, borderRadius: 8, border: '1px solid var(--border)' }}
-                />
-              </div>
 
-              <div className="lms-id-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8, fontSize: 13, marginBottom: 14 }}>
-                <div><strong>Name:</strong> {submittedPass.name}</div>
-                <div><strong>Phone:</strong> +91 {submittedPass.phone}</div>
-                <div><strong>Guardian:</strong> {submittedPass.guardianName} (+91 {submittedPass.guardianPhone})</div>
-                <div><strong>Room / Bed:</strong> {submittedPass.bedLabel || 'Allot at Desk'}</div>
-                <div><strong>Rent / Month:</strong> ₹{submittedPass.monthlyRent}</div>
-                <div><strong>Security Deposit:</strong> ₹{submittedPass.securityDeposit}</div>
-                <div><strong>Join Date:</strong> {submittedPass.formattedJoinDate}</div>
-                <div><strong>Next Due:</strong> {submittedPass.formattedDueDate}</div>
-              </div>
-
-              {submittedPass.studentPhoto && !isPrivateBlobUrl(submittedPass.studentPhoto) && (
-                <div style={{ marginBottom: 10 }}>
-                  <img
-                    src={kycPreviews.studentPhoto || submittedPass.studentPhoto}
-                    alt={submittedPass.name}
-                    style={{ width: 64, height: 74, objectFit: 'cover', borderRadius: 8 }}
-                  />
+                <div className="lms-no-print" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 18 }}>
+                  <a
+                    href={buildWardenWhatsAppUrl(submittedPass)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="lms-btn lms-btn-green"
+                  >
+                    <MessageCircle size={15} /> Notify Warden on WhatsApp
+                  </a>
+                  <button
+                    type="button"
+                    className="lms-btn lms-btn-primary"
+                    onClick={() => typeof window !== 'undefined' && window.print()}
+                  >
+                    <Printer size={15} /> Print / Download Hostel Pass
+                  </button>
+                  <button
+                    type="button"
+                    className="lms-btn lms-btn-outline"
+                    onClick={resetAdmissionForm}
+                  >
+                    New Admission
+                  </button>
                 </div>
-              )}
-
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                <a
-                  href={buildWardenWhatsAppUrl(submittedPass)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="lms-btn lms-btn-green"
-                >
-                  <MessageCircle size={15} /> Notify Warden on WhatsApp
-                </a>
-                <button type="button" className="lms-btn lms-btn-outline" onClick={() => window.print()}>
-                  <Printer size={15} /> Print Hostel Pass
-                </button>
               </div>
-            </div>
-          )}
+            );
+          })()}
         </>
       )}
 
@@ -1354,6 +1578,44 @@ export default function HostelRegistrationForm({
               </div>
             </form>
           )}
+        </div>
+      )}
+      {previewDoc && (
+        <div
+          className="lms-modal-backdrop"
+          onClick={() => setPreviewDoc(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Preview ${previewDoc.label}`}
+        >
+          <div className="lms-modal" style={{ maxWidth: 640 }} onClick={(e) => e.stopPropagation()}>
+            <div className="lms-modal-head">
+              <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 18 }}>
+                {previewDoc.label}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPreviewDoc(null)}
+                style={{ background: 'none', border: 'none', cursor: 'pointer' }}
+                aria-label="Close preview"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <div className="lms-modal-body" style={{ alignItems: 'center' }}>
+              <img
+                src={previewDoc.src}
+                alt={previewDoc.label}
+                style={{
+                  maxWidth: '100%',
+                  maxHeight: '72vh',
+                  objectFit: 'contain',
+                  borderRadius: 10,
+                  border: '1px solid var(--border)',
+                }}
+              />
+            </div>
+          </div>
         </div>
       )}
     </div>
