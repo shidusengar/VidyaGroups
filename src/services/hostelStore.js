@@ -1116,6 +1116,15 @@ async function saveResidentRecord(resident) {
 // ── Public Write-Only Submissions ─────────────────────────────────────────────
 
 export async function submitHostelAdmission(formData) {
+  if (
+    !String(formData.studentPhoto || '').trim() ||
+    !String(formData.aadhaarFrontPhoto || '').trim() ||
+    !String(formData.aadhaarBackPhoto || '').trim()
+  ) {
+    throw new Error(
+      'Student Photo and Aadhaar Card (Front & Back) are mandatory for online hostel admission.'
+    );
+  }
   const settings = await getCurrentHostelSettings();
   const roomType = ROOM_TYPES[formData.roomType] ? formData.roomType : 'double';
   const coolingType = COOLING_OPTIONS[formData.coolingType] ? formData.coolingType : 'none';

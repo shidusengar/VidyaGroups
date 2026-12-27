@@ -24,6 +24,8 @@ export default function StudentKycUploadGrid({
   accentColor = 'var(--library-color)',
   title = 'Student Photo & Aadhaar Card (Both Sides)',
   subtitle = 'Capture directly with camera or upload saved photo & Aadhaar Front/Back.',
+  requiredFields = [],
+  highlightMissing = false,
 }) {
   const [busyField, setBusyField] = useState('');
   const [cameraSlot, setCameraSlot] = useState(null);
@@ -83,15 +85,26 @@ export default function StudentKycUploadGrid({
           const isBusy = busyField === slot.field;
           const inputId = `${idPrefix}-${slot.field}`;
           const camInputId = `${idPrefix}-cam-${slot.field}`;
+          const isRequired = requiredFields.includes(slot.field);
+          const isMissing = highlightMissing && isRequired && !displaySrc;
 
           return (
             <div
               key={slot.field}
-              className={`lms-kyc-card ${displaySrc ? 'uploaded' : ''}`}
+              className={`lms-kyc-card ${displaySrc ? 'uploaded' : ''} ${isMissing ? 'missing' : ''}`}
             >
               <div className="lms-kyc-card-label">
-                <span>{slot.label}</span>
-                {displaySrc && <CheckCircle2 size={14} color="#16a34a" />}
+                <span>
+                  {slot.label}
+                  {isRequired && (
+                    <span className="lms-kyc-req-star" aria-label="required"> *</span>
+                  )}
+                </span>
+                {displaySrc ? (
+                  <CheckCircle2 size={14} color="#16a34a" />
+                ) : isRequired ? (
+                  <span className="lms-kyc-req-pill">Required</span>
+                ) : null}
               </div>
 
               <div

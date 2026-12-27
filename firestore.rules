@@ -17,6 +17,13 @@ service cloud.firestore {
             || (val.size() <= 180000 && val.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')));
     }
 
+    function isRequiredSafePhotoUrl(val) {
+      return val is string
+        && val != ''
+        && ((val.size() <= 1200 && val.matches('^https://[^/]+\\.blob\\.vercel-storage\\.com/.*'))
+            || (val.size() <= 180000 && val.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')));
+    }
+
     // ── Library Validation ────────────────────────────────────────────────────
 
     function isValidPublicLibraryRegistration(data) {
@@ -47,9 +54,9 @@ service cloud.firestore {
         && isSafeString(data.startDate, 8, 20)
         && isSafeString(data.expiryDate, 8, 20)
         && isSafePhotoUrl(data.paymentScreenshot)
-        && isSafePhotoUrl(data.studentPhoto)
-        && isSafePhotoUrl(data.aadhaarFrontPhoto)
-        && isSafePhotoUrl(data.aadhaarBackPhoto);
+        && isRequiredSafePhotoUrl(data.studentPhoto)
+        && isRequiredSafePhotoUrl(data.aadhaarFrontPhoto)
+        && isRequiredSafePhotoUrl(data.aadhaarBackPhoto);
     }
 
     function isValidPublicLibraryRenewal(data) {
@@ -88,9 +95,9 @@ service cloud.firestore {
         && data.claimedAmount >= 0
         && data.claimedAmount <= (data.monthlyRent + data.securityDeposit)
         && isSafeString(data.notes, 0, 500)
-        && isSafePhotoUrl(data.studentPhoto)
-        && isSafePhotoUrl(data.aadhaarFrontPhoto)
-        && isSafePhotoUrl(data.aadhaarBackPhoto)
+        && isRequiredSafePhotoUrl(data.studentPhoto)
+        && isRequiredSafePhotoUrl(data.aadhaarFrontPhoto)
+        && isRequiredSafePhotoUrl(data.aadhaarBackPhoto)
         && isSafePhotoUrl(data.guardianIdPhoto)
         && isSafePhotoUrl(data.paymentScreenshot);
     }

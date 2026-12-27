@@ -1202,6 +1202,29 @@
   background: #f0fdf4;
 }
 
+.lms-kyc-card.missing {
+  border-style: solid;
+  border-color: #dc2626;
+  background: #fef2f2;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.12);
+}
+
+.lms-kyc-req-star {
+  color: #dc2626;
+  font-weight: 800;
+}
+
+.lms-kyc-req-pill {
+  font-size: 10px;
+  font-weight: 700;
+  color: #b91c1c;
+  background: #fee2e2;
+  border: 1px solid #fecaca;
+  padding: 1px 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
 .lms-kyc-card-label {
   display: flex;
   align-items: center;

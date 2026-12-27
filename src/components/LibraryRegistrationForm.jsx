@@ -133,6 +133,8 @@ export default function LibraryRegistrationForm({
   const [step, setStep] = useState(1);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [kycAttempted, setKycAttempted] = useState(false);
+  const kycSectionRef = useRef(null);
   const [showSeatGrid, setShowSeatGrid] = useState(!compact);
   const [submittedPass, setSubmittedPass] = useState(null);
   const [idCardPhoto, setIdCardPhoto] = useState('');
@@ -249,6 +251,19 @@ export default function LibraryRegistrationForm({
       setError(`Seat ${form.seatNumber} is already reserved. Please pick another seat or Auto-Assign.`);
       return false;
     }
+    const missingDocs = [];
+    if (!form.studentPhoto) missingDocs.push('Student Photo');
+    if (!form.aadhaarFrontPhoto) missingDocs.push('Aadhaar Front');
+    if (!form.aadhaarBackPhoto) missingDocs.push('Aadhaar Back');
+    if (missingDocs.length > 0) {
+      setKycAttempted(true);
+      setError(
+        `Mandatory documents required: Please capture or upload ${missingDocs.join(', ')} before continuing.`
+      );
+      kycSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return false;
+    }
+    setKycAttempted(false);
     return true;
   };
 
@@ -367,6 +382,7 @@ export default function LibraryRegistrationForm({
     setPaymentPreview('');
     setStep(1);
     setError('');
+    setKycAttempted(false);
     setForm({
       name: '',
       phone: '',
@@ -928,7 +944,7 @@ export default function LibraryRegistrationForm({
               </label>
             </div>
 
-            <div className="lms-form-full">
+            <div className="lms-form-full" ref={kycSectionRef}>
               <StudentKycUploadGrid
                 values={{
                   studentPhoto: form.studentPhoto,
@@ -939,8 +955,10 @@ export default function LibraryRegistrationForm({
                 onChangeField={handleKycFieldChange}
                 onError={setError}
                 compact={compact}
-                title="Student Identity & Aadhaar Card Upload (Optional / Recommended)"
-                subtitle="Upload 1 passport/selfie photo + Aadhaar Card Front & Back so staff can easily identify & verify you."
+                requiredFields={['studentPhoto', 'aadhaarFrontPhoto', 'aadhaarBackPhoto']}
+                highlightMissing={kycAttempted}
+                title="Student Photo & Aadhaar Card Upload (Mandatory *)"
+                subtitle="Mandatory: Capture with camera or upload your passport/selfie photo + Aadhaar Card Front & Back to complete registration."
               />
             </div>
           </div>

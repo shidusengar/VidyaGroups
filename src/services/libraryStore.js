@@ -1418,6 +1418,15 @@ export async function submitPublicLibraryRenewal({
 }
 
 export async function submitStudentRegistration(formData) {
+  if (
+    !String(formData.studentPhoto || '').trim() ||
+    !String(formData.aadhaarFrontPhoto || '').trim() ||
+    !String(formData.aadhaarBackPhoto || '').trim()
+  ) {
+    throw new Error(
+      'Student Photo and Aadhaar Card (Front & Back) are mandatory for online registration.'
+    );
+  }
   const settings = await getCurrentSettings();
   const plan = findPlan(settings, formData.planId);
   const startDate = formData.startDate || getTodayISO();

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -73,6 +73,8 @@ export default function HostelRegistrationForm({
   const [step, setStep] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [kycAttempted, setKycAttempted] = useState(false);
+  const kycSectionRef = useRef(null);
   const [submittedPass, setSubmittedPass] = useState(null);
 
   // URL renewal pre-fill
@@ -237,6 +239,16 @@ export default function HostelRegistrationForm({
     if (!form.guardianName.trim()) return 'Please enter Father / Guardian name.';
     const gDigits = form.guardianPhone.replace(/\D/g, '');
     if (gDigits.length !== 10) return 'Please enter a valid 10-digit Guardian mobile number.';
+    const missingDocs = [];
+    if (!form.studentPhoto) missingDocs.push('Student Photo');
+    if (!form.aadhaarFrontPhoto) missingDocs.push('Aadhaar Front');
+    if (!form.aadhaarBackPhoto) missingDocs.push('Aadhaar Back');
+    if (missingDocs.length > 0) {
+      setKycAttempted(true);
+      kycSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return `Mandatory documents required: Please capture or upload ${missingDocs.join(', ')} before continuing.`;
+    }
+    setKycAttempted(false);
     return '';
   };
 
@@ -716,14 +728,16 @@ export default function HostelRegistrationForm({
               </div>
 
               {/* 4-Slot Hostel KYC */}
-              <div className="lms-form-full">
+              <div className="lms-form-full" ref={kycSectionRef}>
                 <StudentKycUploadGrid
                   slots={HOSTEL_KYC_PHOTO_SLOTS}
                   scope="hostel"
                   idPrefix="hms-kyc-input"
                   accentColor="var(--hostel-color)"
-                  title="Student Photo, Aadhaar & Guardian/College ID (Optional / Recommended)"
-                  subtitle="Upload documents now to skip counter paperwork on arrival."
+                  requiredFields={['studentPhoto', 'aadhaarFrontPhoto', 'aadhaarBackPhoto']}
+                  highlightMissing={kycAttempted}
+                  title="Student Photo & Aadhaar Card (Mandatory *) · Guardian/College ID (Optional)"
+                  subtitle="Student Photo + Aadhaar Front & Back are mandatory for admission. Guardian / College ID is optional."
                   values={{
                     studentPhoto: form.studentPhoto,
                     aadhaarFrontPhoto: form.aadhaarFrontPhoto,
