@@ -66,13 +66,14 @@ export default function HostelRegistrationForm({
     settings: DEFAULT_HOSTEL_SETTINGS,
     rooms: DEFAULT_HOSTEL_ROOMS,
     occupiedBeds: {},
-    availableBedsCount: 60,
-    totalBeds: 60,
+    availableBedsCount: 108,
+    totalBeds: 108,
     mode: 'local',
     loading: false,
   });
 
   const [selectedBuilding, setSelectedBuilding] = useState('PG 1');
+  const [selectedFloor, setSelectedFloor] = useState('all');
 
   const [portalMode, setPortalMode] = useState(defaultMode); // 'admission' | 'renewal' | 'support'
   const [supportKind, setSupportKind] = useState('ticket'); // 'ticket' | 'leave'
@@ -208,6 +209,17 @@ export default function HostelRegistrationForm({
     return Object.values(ROOM_TYPES).filter((rt) => rt.id !== 'triple' || hasTriple);
   }, [rooms]);
 
+  const availableFloors = useMemo(() => {
+    const flSet = new Set();
+    for (const r of rooms) {
+      if (r.status === 'maintenance') continue;
+      const b = String(r.building || 'PG 1');
+      if (selectedBuilding !== 'all' && b !== selectedBuilding) continue;
+      flSet.add(normalizeFloorNumber(r.floor, 0));
+    }
+    return Array.from(flSet).sort((a, b) => a - b);
+  }, [rooms, selectedBuilding]);
+
   const floorsMap = useMemo(() => {
     const sorted = sortHostelRooms(rooms);
     const map = new Map();
@@ -216,6 +228,7 @@ export default function HostelRegistrationForm({
       const b = String(r.building || 'PG 1');
       if (selectedBuilding !== 'all' && b !== selectedBuilding) continue;
       const fl = normalizeFloorNumber(r.floor, 0);
+      if (selectedFloor !== 'all' && fl !== Number(selectedFloor)) continue;
       const key = `${b}__${fl}`;
       if (!map.has(key)) {
         map.set(key, { key, building: b, floor: fl, rooms: [] });
@@ -231,7 +244,7 @@ export default function HostelRegistrationForm({
       }
       return a.floor - b.floor;
     });
-  }, [rooms, selectedBuilding]);
+  }, [rooms, selectedBuilding, selectedFloor]);
 
   const monthlyRent = getRoomMonthlyBaseRent(
     settings,
@@ -250,7 +263,7 @@ export default function HostelRegistrationForm({
   );
 
   const effectiveRenewPayable =
-    Number(renewAmount) || Number(renewInfo.amount) || Number(settings.roomRates.double) || 7999;
+    Number(renewAmount) || Number(renewInfo.amount) || Number(settings.roomRates.double) || 8000;
   const renewalQr = resolveHostelQrImage(
     { name: renewInfo.name || 'Resident', regId: renewInfo.regId || 'HOSTEL-RENT' },
     settings,
@@ -660,23 +673,6 @@ export default function HostelRegistrationForm({
               </div>
 
               <div className="lms-field">
-                <label htmlFor="hms-cooling">Cooling Facility</label>
-                <select
-                  id="hms-cooling"
-                  name="coolingType"
-                  value={form.coolingType}
-                  onChange={(e) => handleField('coolingType', e.target.value)}
-                >
-                  {Object.values(COOLING_OPTIONS).map((co) => (
-                    <option key={co.id} value={co.id}>
-                      {co.label}
-                      {settings.coolingRates[co.id] > 0 ? ` (+₹${settings.coolingRates[co.id]}/mo)` : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="lms-field">
                 <label htmlFor="hms-join-date">Joining Date</label>
                 <input
                   id="hms-join-date"
@@ -687,19 +683,21 @@ export default function HostelRegistrationForm({
                 />
               </div>
 
-              <div className="lms-field" style={{ display: 'flex', alignItems: 'center', paddingTop: 22 }}>
-                <label htmlFor="hms-mess-toggle" className="lms-checkbox-row" style={{ marginBottom: 0 }}>
-                  <input
-                    id="hms-mess-toggle"
-                    name="messIncluded"
-                    type="checkbox"
-                    checked={form.messIncluded}
-                    onChange={(e) => handleField('messIncluded', e.target.checked)}
-                  />
-                  <span>
-                    Include Pure Veg 3-Time Mess (uncheck for Room-Only −₹{settings.roomOnlyDiscount})
-                  </span>
-                </label>
+              <div className="lms-field lms-form-full">
+                <div
+                  style={{
+                    background: '#f0fdf4',
+                    border: '1px solid #bbf7d0',
+                    borderRadius: 10,
+                    padding: '10px 14px',
+                    fontSize: 12.5,
+                    color: '#166534',
+                    fontWeight: 600,
+                    lineHeight: 1.5,
+                  }}
+                >
+                  ✓ 3-Time Pure Veg Mess Included · No Extra Charges · Electricity ₹{settings.electricityUnitRate}/unit · Same rates for PG 1 &amp; PG 2
+                </div>
               </div>
 
               {/* Floor & Live Bed Picker */}
@@ -730,7 +728,10 @@ export default function HostelRegistrationForm({
                       key={pg}
                       type="button"
                       className={`lms-filter-pill ${selectedBuilding === pg ? 'active' : ''}`}
-                      onClick={() => setSelectedBuilding(pg)}
+                      onClick={() => {
+                        setSelectedBuilding(pg);
+                        setSelectedFloor('all');
+                      }}
                     >
                       {pg} ({pgOpenCounts[pg] ?? 0} Beds Free)
                     </button>
@@ -738,10 +739,33 @@ export default function HostelRegistrationForm({
                   <button
                     type="button"
                     className={`lms-filter-pill ${selectedBuilding === 'all' ? 'active' : ''}`}
-                    onClick={() => setSelectedBuilding('all')}
+                    onClick={() => {
+                      setSelectedBuilding('all');
+                      setSelectedFloor('all');
+                    }}
                   >
                     All PGs ({pgOpenCounts.all ?? 0})
                   </button>
+                </div>
+
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+                  <button
+                    type="button"
+                    className={`lms-filter-pill ${selectedFloor === 'all' ? 'active' : ''}`}
+                    onClick={() => setSelectedFloor('all')}
+                  >
+                    All Floors
+                  </button>
+                  {availableFloors.map((fl) => (
+                    <button
+                      key={fl}
+                      type="button"
+                      className={`lms-filter-pill ${selectedFloor !== 'all' && Number(selectedFloor) === fl ? 'active' : ''}`}
+                      onClick={() => setSelectedFloor(fl)}
+                    >
+                      {formatFloorLabel(fl)}
+                    </button>
+                  ))}
                 </div>
 
                 {floorsMap.map((group) => (
@@ -830,11 +854,11 @@ export default function HostelRegistrationForm({
               <div className="lms-form-full lms-validity-banner" style={{ borderColor: '#bfdbfe', background: '#eff6ff' }}>
                 <div>
                   <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--hostel-dark)' }}>
-                    Monthly Rent: ₹{monthlyRent.toLocaleString('en-IN')}/mo · Refundable Security Deposit: ₹
+                    Monthly Rent: ₹{monthlyRent.toLocaleString('en-IN')}/mo (With Mess, No Extra Charges) · Refundable Security Deposit: ₹
                     {securityDeposit.toLocaleString('en-IN')}
                   </div>
                   <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                    Next Rent Due: <strong>{formatDateDisplay(dueDateISO)}</strong> · Electricity billed by room meter split
+                    Next Rent Due: <strong>{formatDateDisplay(dueDateISO)}</strong> · Electricity billed at ₹{settings.electricityUnitRate}/unit by room meter split
                   </div>
                 </div>
                 <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--hostel-color)' }}>
@@ -1058,7 +1082,7 @@ export default function HostelRegistrationForm({
                   id="hms-renew-amount"
                   name="renewAmount"
                   type="number"
-                  placeholder="e.g. 7999"
+                  placeholder="e.g. 8000"
                   value={renewAmount}
                   onChange={(e) => setRenewAmount(e.target.value)}
                 />

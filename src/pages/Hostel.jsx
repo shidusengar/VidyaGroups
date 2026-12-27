@@ -7,7 +7,7 @@ import HostelRegistrationForm from '../components/HostelRegistrationForm';
 
 const HOSTEL_STATS = [
   { num: '2 PGs',    label: 'PG 1 & PG 2 Near ABES'    },
-  { num: '31 Rooms', label: '60 Furnished Beds'        },
+  { num: '55 Rooms', label: '108 Furnished Beds'       },
   { num: 'Attached', label: 'Washroom & Study Setup'   },
   { num: '24×7',     label: 'WiFi, RO & Security'      },
 ];
@@ -84,10 +84,10 @@ const PG_BUILDINGS = [
   },
   {
     name: 'PG 2',
-    subtitle: '18 Rooms · 36 Beds',
+    subtitle: '42 Rooms · 84 Beds',
     floors: [
       { label: 'Ground Floor', detail: 'Rooms 101, 102, 103, 104 (2-Seater)' },
-      { label: '1st – 4th Floor', detail: '4 Flats · 2 Rooms per flat · 2 Beds per room' },
+      { label: '1st – 4th Floor', detail: '4 Flats per floor (16 Flats total) · 2 Rooms per flat · 2 Beds per room' },
       { label: '5th Floor', detail: '6 Rooms (2-Seater each) with Balcony' },
     ],
   },
@@ -228,9 +228,9 @@ export default function Hostel() {
             </div>
             <div style={{ padding: 24 }}>
               <div style={{ marginBottom: 20 }}>
-                <span style={{ fontFamily: "'Playfair Display',serif", fontSize: 32, fontWeight: 700, color: 'var(--hostel-color)' }}>₹8,499</span>
+                <span style={{ fontFamily: "'Playfair Display',serif", fontSize: 32, fontWeight: 700, color: 'var(--hostel-color)' }}>₹8,500</span>
                 <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>/month</span>
-                <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>* Mess included * Electricity Bill excluded</p>
+                <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>* Mess included · No extra charges · Electricity ₹10/unit · Deposit ₹4,000</p>
               </div>
               <ul style={{ listStyle: 'none', marginBottom: 20 }}>
                 {SINGLE_FEATURES.map((f) => (
@@ -252,9 +252,9 @@ export default function Hostel() {
             </div>
             <div style={{ padding: 24 }}>
               <div style={{ marginBottom: 20 }}>
-                <span style={{ fontFamily: "'Playfair Display',serif", fontSize: 32, fontWeight: 700, color: 'var(--hostel-color)' }}>₹7,999</span>
+                <span style={{ fontFamily: "'Playfair Display',serif", fontSize: 32, fontWeight: 700, color: 'var(--hostel-color)' }}>₹8,000</span>
                 <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>/month per person</span>
-                <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>* Mess included * Electricity Bill excluded</p>
+                <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>* Mess included · No extra charges · Electricity ₹10/unit · Deposit ₹4,000</p>
               </div>
               <ul style={{ listStyle: 'none', marginBottom: 20 }}>
                 {DOUBLE_FEATURES.map((f) => (
@@ -334,7 +334,7 @@ export default function Hostel() {
         </div>
 
         <p style={{ textAlign: 'center', fontSize: 13, color: 'var(--text-muted)', marginTop: 20 }}>
-          Security deposit required at admission. Fees may vary — contact us for current rates.
+          Refundable Security Deposit: ₹4,000 · Electricity ₹10/unit · Same rent across PG 1 &amp; PG 2 (Mess included, no extra charges).
         </p>
       </section>
 
@@ -398,7 +398,7 @@ export default function Hostel() {
               <div style={{ padding: '14px 16px', display: 'flex', alignItems: 'flex-start', gap: 10, borderTop: '1px solid var(--border)' }}>
                 <span style={{ fontSize: 18, marginTop: 2 }}>📍</span>
                 <div>
-                  <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-dark)' }}>Vidya Boys Hostel</p>
+                  <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-dark)' }}>Vidya Boys Hostel (PG 1 &amp; PG 2 — Nearby Campus)</p>
                   <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
                     Om Vihar Colony, Near ABES Engineering College, Ghaziabad, UP (201009)
                   </p>

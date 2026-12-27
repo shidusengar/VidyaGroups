@@ -31,15 +31,15 @@ const SECRET_SETTING_KEYS = [
 ];
 
 export const ROOM_TYPES = {
-  single: { id: 'single', label: 'Single Room', beds: 1, defaultRent: 8499 },
-  double: { id: 'double', label: 'Double Sharing', beds: 2, defaultRent: 7999 },
-  triple: { id: 'triple', label: 'Triple Sharing', beds: 3, defaultRent: 6999 },
+  single: { id: 'single', label: 'Single Room', beds: 1, defaultRent: 8500 },
+  double: { id: 'double', label: 'Double Sharing', beds: 2, defaultRent: 8000 },
+  triple: { id: 'triple', label: 'Triple Sharing', beds: 3, defaultRent: 7000 },
 };
 
 export const COOLING_OPTIONS = {
-  none: { id: 'none', label: 'Non-AC (Standard)', defaultAddon: 0 },
-  cooler: { id: 'cooler', label: 'Personal Cooler', defaultAddon: 500 },
-  ac: { id: 'ac', label: 'AC Room Facility', defaultAddon: 1500 },
+  none: { id: 'none', label: 'Standard (Included)', defaultAddon: 0 },
+  cooler: { id: 'cooler', label: 'Cooler (No Extra Charge)', defaultAddon: 0 },
+  ac: { id: 'ac', label: 'AC (No Extra Charge)', defaultAddon: 0 },
 };
 
 export const HOSTEL_TICKET_CATEGORIES = [
@@ -65,7 +65,7 @@ export const HOSTEL_EXPENSE_CATEGORIES = [
 ];
 
 export const DEFAULT_HOSTEL_SETTINGS = {
-  settingsVersion: 1,
+  settingsVersion: 2,
   hostelName: 'Vidya Boys Hostel',
   address: 'Om Vihar Colony, Near ABES College, Ghaziabad (201009)',
   wardenPhone: '919999993069',
@@ -82,19 +82,19 @@ export const DEFAULT_HOSTEL_SETTINGS = {
   enableQrPaymentStep: true,
   renewalBaseUrl: 'https://www.vidyagroups.in/hostel-register',
   roomRates: {
-    single: 8499,
-    double: 7999,
-    triple: 6999,
+    single: 8500,
+    double: 8000,
+    triple: 7000,
   },
   coolingRates: {
     none: 0,
-    cooler: 500,
-    ac: 1500,
+    cooler: 0,
+    ac: 0,
   },
   messIncludedDefault: true,
-  roomOnlyDiscount: 2000,
-  defaultSecurityDeposit: 3000,
-  electricityUnitRate: 9,
+  roomOnlyDiscount: 0,
+  defaultSecurityDeposit: 4000,
+  electricityUnitRate: 10,
   rentDurationDays: 30,
   reminderDaysBefore: 3,
   escalateGuardianAfterDays: 3,
@@ -176,11 +176,21 @@ export function sortHostelRooms(list = []) {
   });
 }
 
+function isOutdatedStarterRoom(r) {
+  const id = String(r?.id || '');
+  return (
+    (!r?.building && /^room-[123]0[1-6]$/.test(id)) ||
+    /^pg2-f[1-4]-r[12]$/.test(id)
+  );
+}
+
 function isLegacyStarterRoomsOnly(roomsList) {
   if (!Array.isArray(roomsList) || roomsList.length === 0) return false;
-  return roomsList.every(
-    (r) => !r.building && /^room-[123]0[1-6]$/.test(String(r.id || ''))
+  const allOldDummy = roomsList.every(
+    (r) => !r?.building && /^room-[123]0[1-6]$/.test(String(r?.id || ''))
   );
+  const hasTempV1Flat = roomsList.some((r) => /^pg2-f[1-4]-r[12]$/.test(String(r?.id || '')));
+  return allOldDummy || hasTempV1Flat;
 }
 
 export function buildRoomBedLabels(roomNumber, roomType = 'double') {
@@ -300,20 +310,22 @@ function buildStarterRooms() {
     });
   }
 
-  // 1st to 4th Floor: 4 flats (1 flat per floor × 2 rooms × 2 beds)
+  // 1st to 4th Floor: 4 flats PER FLOOR (16 flats total × 2 rooms × 2 beds = 32 rooms / 64 beds)
   for (const fl of [1, 2, 3, 4]) {
-    for (const rm of [1, 2]) {
-      pushRoom({
-        id: `pg2-f${fl}-r${rm}`,
-        building: 'PG 2',
-        floor: fl,
-        roomNumber: `PG2-F${fl}-R${rm}`,
-        displayLabel: `Flat ${fl} · Room ${rm}`,
-        unitLabel: `Flat ${fl}`,
-        roomType: 'double',
-        lastMeterReading: 1000,
-        notes: `2-room flat (Flat ${fl}) · Attached washroom, study table, chair, WiFi, sharing washing machine`,
-      });
+    for (const flatNum of [1, 2, 3, 4]) {
+      for (const rm of [1, 2]) {
+        pushRoom({
+          id: `pg2-${fl}f${flatNum}-r${rm}`,
+          building: 'PG 2',
+          floor: fl,
+          roomNumber: `PG2-${fl}F${flatNum}-R${rm}`,
+          displayLabel: `Flat ${flatNum} · Room ${rm}`,
+          unitLabel: `Flat ${flatNum}`,
+          roomType: 'double',
+          lastMeterReading: 1000,
+          notes: `2-room flat (Flat ${flatNum}) · Attached washroom, study table, chair, WiFi, sharing washing machine`,
+        });
+      }
     }
   }
 
@@ -355,30 +367,42 @@ function extractSecretsFromSettings(settings) {
 
 export function mergeHostelSettings(raw) {
   const safe = raw && typeof raw === 'object' ? raw : {};
+  const needsV2RateMigration =
+    Number(safe.settingsVersion || 1) < 2 &&
+    Number(safe.roomRates?.single) === 8499 &&
+    Number(safe.roomRates?.double) === 7999;
+
   const merged = {
     ...DEFAULT_HOSTEL_SETTINGS,
     ...safe,
-    roomRates: {
-      ...DEFAULT_HOSTEL_SETTINGS.roomRates,
-      ...(safe.roomRates || {}),
-      single: Number(safe.roomRates?.single) || DEFAULT_HOSTEL_SETTINGS.roomRates.single,
-      double: Number(safe.roomRates?.double) || DEFAULT_HOSTEL_SETTINGS.roomRates.double,
-      triple: Number(safe.roomRates?.triple) || DEFAULT_HOSTEL_SETTINGS.roomRates.triple,
-    },
-    coolingRates: {
-      ...DEFAULT_HOSTEL_SETTINGS.coolingRates,
-      ...(safe.coolingRates || {}),
-      none: Number(safe.coolingRates?.none ?? 0),
-      cooler: Number(safe.coolingRates?.cooler ?? DEFAULT_HOSTEL_SETTINGS.coolingRates.cooler),
-      ac: Number(safe.coolingRates?.ac ?? DEFAULT_HOSTEL_SETTINGS.coolingRates.ac),
-    },
-    roomOnlyDiscount: Number(safe.roomOnlyDiscount ?? DEFAULT_HOSTEL_SETTINGS.roomOnlyDiscount),
-    defaultSecurityDeposit: Number(
-      safe.defaultSecurityDeposit ?? DEFAULT_HOSTEL_SETTINGS.defaultSecurityDeposit
-    ),
-    electricityUnitRate: Number(
-      safe.electricityUnitRate ?? DEFAULT_HOSTEL_SETTINGS.electricityUnitRate
-    ),
+    settingsVersion: needsV2RateMigration ? 2 : Number(safe.settingsVersion) || 2,
+    roomRates: needsV2RateMigration
+      ? { ...DEFAULT_HOSTEL_SETTINGS.roomRates }
+      : {
+          ...DEFAULT_HOSTEL_SETTINGS.roomRates,
+          ...(safe.roomRates || {}),
+          single: Number(safe.roomRates?.single) || DEFAULT_HOSTEL_SETTINGS.roomRates.single,
+          double: Number(safe.roomRates?.double) || DEFAULT_HOSTEL_SETTINGS.roomRates.double,
+          triple: Number(safe.roomRates?.triple) || DEFAULT_HOSTEL_SETTINGS.roomRates.triple,
+        },
+    coolingRates: needsV2RateMigration
+      ? { none: 0, cooler: 0, ac: 0 }
+      : {
+          ...DEFAULT_HOSTEL_SETTINGS.coolingRates,
+          ...(safe.coolingRates || {}),
+          none: Number(safe.coolingRates?.none ?? 0),
+          cooler: Number(safe.coolingRates?.cooler ?? DEFAULT_HOSTEL_SETTINGS.coolingRates.cooler),
+          ac: Number(safe.coolingRates?.ac ?? DEFAULT_HOSTEL_SETTINGS.coolingRates.ac),
+        },
+    roomOnlyDiscount: needsV2RateMigration
+      ? 0
+      : Number(safe.roomOnlyDiscount ?? DEFAULT_HOSTEL_SETTINGS.roomOnlyDiscount),
+    defaultSecurityDeposit: needsV2RateMigration
+      ? DEFAULT_HOSTEL_SETTINGS.defaultSecurityDeposit
+      : Number(safe.defaultSecurityDeposit ?? DEFAULT_HOSTEL_SETTINGS.defaultSecurityDeposit),
+    electricityUnitRate: needsV2RateMigration
+      ? DEFAULT_HOSTEL_SETTINGS.electricityUnitRate
+      : Number(safe.electricityUnitRate ?? DEFAULT_HOSTEL_SETTINGS.electricityUnitRate),
     rentDurationDays: Number(safe.rentDurationDays) || 30,
     reminderDaysBefore:
       safe.reminderDaysBefore !== undefined && safe.reminderDaysBefore !== null
@@ -408,7 +432,7 @@ export function getRoomMonthlyBaseRent(
   messIncluded = true
 ) {
   const merged = mergeHostelSettings(settings);
-  const typeRate = Number(merged.roomRates?.[roomType] || merged.roomRates.double || 7999);
+  const typeRate = Number(merged.roomRates?.[roomType] || merged.roomRates.double || 8000);
   const coolingAddon = Number(merged.coolingRates?.[coolingType] || 0);
   const messDeduction = messIncluded ? 0 : Number(merged.roomOnlyDiscount || 0);
   return Math.max(2000, typeRate + coolingAddon - messDeduction);
@@ -1150,7 +1174,10 @@ export function subscribeHostelStore(listener) {
             firestoreHostelReady = true;
             const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
             const activeLegacyOccupied = latestResidents.some(
-              (r) => r.lifecycleStatus !== 'left' && /^(10|20|30)[1-6]-/.test(String(r.bedLabel || ''))
+              (r) =>
+                r.lifecycleStatus !== 'left' &&
+                (/^(10|20|30)[1-6]-/.test(String(r.bedLabel || '')) ||
+                  /^PG2-F[1-4]-R[12]-/.test(String(r.bedLabel || '')))
             );
             if (snap.empty && !seededRooms) {
               seededRooms = true;
@@ -1166,11 +1193,12 @@ export function subscribeHostelStore(listener) {
               seededRooms = true;
               latestRooms = DEFAULT_HOSTEL_ROOMS;
               try {
+                const outdatedDocs = docs.filter(isOutdatedStarterRoom);
                 await Promise.all(
-                  docs.map((oldRm) => firestoreModule.deleteDoc(doc(db, 'hostel_rooms', oldRm.id)))
+                  outdatedDocs.map((oldRm) => firestoreModule.deleteDoc(doc(db, 'hostel_rooms', oldRm.id)))
                 );
                 await Promise.all(
-                  DEFAULT_HOSTEL_ROOMS.map((rm) => setDoc(doc(db, 'hostel_rooms', rm.id), rm))
+                  DEFAULT_HOSTEL_ROOMS.map((rm) => setDoc(doc(db, 'hostel_rooms', rm.id), rm, { merge: true }))
                 );
                 await syncHostelPublicOccupancy(latestResidents, DEFAULT_HOSTEL_ROOMS, latestPublicSettings);
               } catch {
@@ -1702,7 +1730,7 @@ export async function collectHostelRentAndRenew(
   const baseDate = remaining > 0 ? existing.nextDueDate : today;
   const newDueDate = addDaysISO(baseDate, settings.rentDurationDays);
 
-  const effRent = Number(customRent) > 0 ? Number(customRent) : Number(existing.monthlyRent) || 7999;
+  const effRent = Number(customRent) > 0 ? Number(customRent) : Number(existing.monthlyRent) || 8000;
   const elecDue = Number(existing.electricityDue) || 0;
   const expectedTotal = effRent + (clearElectricity ? elecDue : 0);
   const paidNum =
@@ -1828,7 +1856,7 @@ export async function rejoinHostelResident(
   if (!existing) throw new Error('Resident record not found.');
   const settings = await getCurrentHostelSettings();
   const today = getTodayISO();
-  const effRent = Number(monthlyRent) > 0 ? Number(monthlyRent) : Number(existing.monthlyRent) || 7999;
+  const effRent = Number(monthlyRent) > 0 ? Number(monthlyRent) : Number(existing.monthlyRent) || 8000;
   const effDeposit =
     securityDeposit !== undefined && securityDeposit !== ''
       ? Math.max(0, Number(securityDeposit) || 0)
@@ -1952,6 +1980,10 @@ export async function saveHostelRoom(roomPayload) {
 }
 
 export async function syncDefaultPgRooms() {
+  const totalBedsCount = DEFAULT_HOSTEL_ROOMS.reduce(
+    (sum, r) => sum + (Array.isArray(r.bedLabels) ? r.bedLabels.length : ROOM_TYPES[r.roomType]?.beds || 2),
+    0
+  );
   if (!isFirebaseConfigured() || !firestoreHostelReady) {
     const existingRes = readLocalList(STORAGE_RESIDENTS_KEY, []);
     const occupiedOld = new Set(
@@ -1960,8 +1992,7 @@ export async function syncDefaultPgRooms() {
     const existingRooms = readLocalList(STORAGE_ROOMS_KEY, []);
     const byId = new Map();
     for (const r of existingRooms) {
-      const isLegacy = !r.building && /^room-[123]0[1-6]$/.test(String(r.id || ''));
-      if (isLegacy && !occupiedOld.has(String(r.roomNumber))) continue;
+      if (isOutdatedStarterRoom(r) && !occupiedOld.has(String(r.roomNumber))) continue;
       byId.set(r.id, r);
     }
     for (const defRm of DEFAULT_HOSTEL_ROOMS) {
@@ -1969,8 +2000,11 @@ export async function syncDefaultPgRooms() {
     }
     const mergedList = sortHostelRooms(Array.from(byId.values()));
     writeLocalList(STORAGE_ROOMS_KEY, mergedList);
-    await writeHostelAuditLog('room_sync', 'Synced official PG 1 (13 rooms) & PG 2 (18 rooms) inventory');
-    return { totalRooms: DEFAULT_HOSTEL_ROOMS.length, totalBeds: 60 };
+    await writeHostelAuditLog(
+      'room_sync',
+      `Synced official PG 1 (13 rooms) & PG 2 (42 rooms) inventory — ${DEFAULT_HOSTEL_ROOMS.length} rooms, ${totalBedsCount} beds`
+    );
+    return { totalRooms: DEFAULT_HOSTEL_ROOMS.length, totalBeds: totalBedsCount };
   }
 
   const services = await getFirebaseServices();
@@ -1989,12 +2023,7 @@ export async function syncDefaultPgRooms() {
 
   const legacyToRemove = roomsSnap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
-    .filter(
-      (r) =>
-        !r.building &&
-        /^room-[123]0[1-6]$/.test(String(r.id || '')) &&
-        !occupiedRooms.has(String(r.roomNumber))
-    );
+    .filter((r) => isOutdatedStarterRoom(r) && !occupiedRooms.has(String(r.roomNumber)));
 
   await Promise.all([
     ...legacyToRemove.map((r) => firestoreModule.deleteDoc(firestoreModule.doc(db, 'hostel_rooms', r.id))),
@@ -2006,9 +2035,9 @@ export async function syncDefaultPgRooms() {
   await syncHostelPublicOccupancy(null, null, null);
   await writeHostelAuditLog(
     'room_sync',
-    `Synced PG 1 & PG 2 inventory (${DEFAULT_HOSTEL_ROOMS.length} rooms, 60 beds; removed ${legacyToRemove.length} unoccupied legacy rooms)`
+    `Synced PG 1 & PG 2 inventory (${DEFAULT_HOSTEL_ROOMS.length} rooms, ${totalBedsCount} beds; removed ${legacyToRemove.length} unoccupied outdated rooms)`
   );
-  return { totalRooms: DEFAULT_HOSTEL_ROOMS.length, totalBeds: 60 };
+  return { totalRooms: DEFAULT_HOSTEL_ROOMS.length, totalBeds: totalBedsCount };
 }
 
 export async function deleteHostelRoom(roomId) {
@@ -2038,7 +2067,7 @@ export async function recordRoomElectricityBilling({
   if (curr <= prev) throw new Error('Current reading must be greater than previous reading.');
   if (!roommates.length) throw new Error('No active residents currently staying in this room.');
 
-  const rate = Math.max(1, Number(unitRate) || 9);
+  const rate = Math.max(1, Number(unitRate) || 10);
   const units = curr - prev;
   const totalBill = Math.round(units * rate);
   const share = Math.round(totalBill / roommates.length);
@@ -2202,7 +2231,7 @@ export function buildHostelRenewalLink(resident, settings = DEFAULT_HOSTEL_SETTI
   if (!resident?.regId) return baseUrl;
   const params = new URLSearchParams();
   params.set('renew', String(resident.regId));
-  params.set('amt', String(resident.totalPayableNow || resident.monthlyRent || 7999));
+  params.set('amt', String(resident.totalPayableNow || resident.monthlyRent || 8000));
   if (resident.roomNumber) params.set('room', String(resident.roomNumber));
   if (resident.bedLabel) params.set('bed', String(resident.bedLabel));
   const firstName = String(resident.name || '').trim().split(/\s+/)[0];
@@ -2229,9 +2258,9 @@ export function buildHostelReminderMessage(
     .replaceAll('{bed}', resident.bedLabel || 'Allotted')
     .replaceAll('{dueDate}', dueFormatted)
     .replaceAll('{daysNote}', resident.daysNote || '')
-    .replaceAll('{rentAmount}', String(resident.monthlyRent || 7999))
+    .replaceAll('{rentAmount}', String(resident.monthlyRent || 8000))
     .replaceAll('{electricityDue}', String(resident.electricityDue || 0))
-    .replaceAll('{totalDue}', String(resident.totalPayableNow || resident.monthlyRent || 7999))
+    .replaceAll('{totalDue}', String(resident.totalPayableNow || resident.monthlyRent || 8000))
     .replaceAll('{paymentLink}', paymentLink);
 }
 

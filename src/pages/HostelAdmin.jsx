@@ -777,7 +777,7 @@ export default function HostelAdmin({ embedded = false }) {
                     onClick={async () => {
                       if (
                         !window.confirm(
-                          'Sync official PG 1 (13 rooms) & PG 2 (18 rooms) layout? Occupied rooms & residents will NOT be deleted.'
+                          'Sync official PG 1 (13 rooms) & PG 2 (42 rooms) — 55 rooms / 108 beds? Occupied rooms & residents will NOT be deleted.'
                         )
                       ) {
                         return;
